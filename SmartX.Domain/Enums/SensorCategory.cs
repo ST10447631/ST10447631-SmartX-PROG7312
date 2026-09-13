@@ -2,9 +2,17 @@
 using System.Collections.Generic;
 using System.Text;
 
-namespace SmartX.Domain.Enums
+namespace SmartX.Domain.Enums;
+
+public enum SensorCategory
 {
-    internal class SensorCategory
-    {
-    }
+    Environmental,
+    PowerConsumption,
+    Actuator
+}
+public enum AlertSeverity
+{
+    Info = 0,
+    Warning = 1,
+    Critical = 2
 }
