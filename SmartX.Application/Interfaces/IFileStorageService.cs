@@ -1,10 +1,11 @@
-﻿using System;
+﻿using Microsoft.AspNetCore.Http;
+using System;
 using System.Collections.Generic;
 using System.Text;
 
-namespace SmartX.Application.Interfaces
+namespace SmartX.Application.Interfaces;
+
+public interface IFileStorageService
 {
-    internal interface IFileStorageService
-    {
-    }
+    Task<string> SaveAsync(string deviceMac, IFormFile file, CancellationToken ct = default);
 }
