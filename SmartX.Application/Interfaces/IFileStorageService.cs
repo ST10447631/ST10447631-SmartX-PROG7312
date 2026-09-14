@@ -9,3 +9,4 @@ public interface IFileStorageService
 {
     Task<string> SaveAsync(string deviceMac, IFormFile file, CancellationToken ct = default);
 }
+//---------------------------------------------------------------------------EOF---------------------------------------------------------------------------//

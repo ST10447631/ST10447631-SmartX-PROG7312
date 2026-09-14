@@ -12,3 +12,4 @@ public record SensorResponseDto(
     bool ZoneChainValid,
     IReadOnlyList<string> AttachedFiles);
 }
+//---------------------------------------------------------------------------EOF---------------------------------------------------------------------------//

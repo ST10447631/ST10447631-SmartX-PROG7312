@@ -16,3 +16,4 @@ public interface ITelemetryRepository
     IReadOnlyList<TelemetryPacket<int>> GetIntPackets();
     IReadOnlyList<TelemetryPacket<bool>> GetBoolPackets();
 }
+//---------------------------------------------------------------------------EOF---------------------------------------------------------------------------//

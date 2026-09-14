@@ -14,3 +14,4 @@ namespace SmartX.Application.DTOs
         int CriticalCount,
         AlarmFloodStatusDto FloodStatus);
 }
+//---------------------------------------------------------------------------EOF---------------------------------------------------------------------------//

@@ -11,3 +11,4 @@ public record SensorRegistrationDto(
     string? ParentZoneId,
     SensorCategory Category);
 }
+//---------------------------------------------------------------------------EOF---------------------------------------------------------------------------//

@@ -8,3 +8,4 @@ namespace SmartX.Application.Exceptions
     : Exception($"Zone chain could not be resolved for zone '{zoneId}'. " +
                  "Every parent zone in the hierarchy must already be registered.");
 }
+//---------------------------------------------------------------------------EOF---------------------------------------------------------------------------//

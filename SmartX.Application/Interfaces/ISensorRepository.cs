@@ -13,3 +13,4 @@ public interface ISensorRepository
     IReadOnlyCollection<SensorNode> GetAll();
     bool ZoneExists(string zoneId);
 }
+//---------------------------------------------------------------------------EOF---------------------------------------------------------------------------//
