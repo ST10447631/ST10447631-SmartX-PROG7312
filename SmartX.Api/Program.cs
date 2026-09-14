@@ -1,23 +1,57 @@
+using SmartX.Application.Interfaces;
+using SmartX.Application.Options;
+using SmartX.Application.Services;
+using SmartX.Infrastructure.Persistence;
+using SmartX.Infrastructure.Seeding;
+using SmartX.Infrastructure.Storage;
+
 var builder = WebApplication.CreateBuilder(args);
 
-// Add services to the container.
-
 builder.Services.AddControllers();
-// Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
-builder.Services.AddOpenApi();
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen();
+
+builder.Services.Configure<AlarmThresholdOptions>(
+    builder.Configuration.GetSection(AlarmThresholdOptions.SectionName));
+
+// Singletons: this is the in-memory databas" for the simulation
+// persist across requests within the app's lifetime, not be recreated per each request
+builder.Services.AddSingleton<ISensorRepository, InMemorySensorRepository>();
+builder.Services.AddSingleton<ITelemetryRepository, InMemoryTelemetryRepository>();
+builder.Services.AddSingleton<IFileStorageService, LocalFileStorageService>();
+builder.Services.AddSingleton<IAlarmEvaluationService, AlarmEvaluationService>();
+
+// Scoped: stateless per-request services
+builder.Services.AddScoped<IZoneValidationService, ZoneValidationService>();
+builder.Services.AddScoped<ISensorService, SensorService>();
+builder.Services.AddScoped<ITelemetryService, TelemetryService>();
+
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("BlazorClient", policy =>
+    policy.WithOrigins("https://localhost:7101", "http://localhost:5250") 
+          .AllowAnyHeader()
+          .AllowAnyMethod());
+});
 
 var app = builder.Build();
 
-// Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
 {
-    app.MapOpenApi();
+    app.UseSwagger();
+    app.UseSwaggerUI();
 }
 
+app.UseCors("BlazorClient");
 app.UseHttpsRedirection();
-
 app.UseAuthorization();
-
 app.MapControllers();
+
+// Seed on startup 
+using (var scope = app.Services.CreateScope())
+{
+    var sensorRepo = scope.ServiceProvider.GetRequiredService<ISensorRepository>();
+    DataSeeder.Seed(sensorRepo);
+}
 
 app.Run();
