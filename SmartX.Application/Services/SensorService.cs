@@ -44,7 +44,7 @@ namespace SmartX.Application.Services
 
             repository.Register(node);
 
-            bool chainValid = zoneValidator.IsZoneChainValid(node.ZoneId);
+            bool chainValid = dto.ParentZoneId is null || zoneValidator.IsZoneChainValid(dto.ParentZoneId);
 
             return new SensorResponseDto(
                 node.DeviceMac, node.ZoneId, node.Category, chainValid, node.AttachedFileNames);
@@ -54,7 +54,7 @@ namespace SmartX.Application.Services
             repository.GetAll()
                 .Select(n => new SensorResponseDto(
                     n.DeviceMac, n.ZoneId, n.Category,
-                    zoneValidator.IsZoneChainValid(n.ZoneId), n.AttachedFileNames))
+                    n.ParentZone is null || zoneValidator.IsZoneChainValid(n.ParentZone.ZoneId), n.AttachedFileNames))
                 .ToList();
         public async Task<SensorResponseDto> AttachFileAsync(string deviceMac, IFormFile file, CancellationToken ct = default)
         {
