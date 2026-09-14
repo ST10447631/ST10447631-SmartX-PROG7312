@@ -43,7 +43,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseCors("BlazorClient");
-app.UseHttpsRedirection();
+//app.UseHttpsRedirection();
 app.UseAuthorization();
 app.MapControllers();
 
