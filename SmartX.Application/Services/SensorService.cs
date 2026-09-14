@@ -1,10 +1,14 @@
-﻿using SmartX.Application.DTOs;
+﻿using Microsoft.AspNetCore.Http;
+using SmartX.Application.DTOs;
 using SmartX.Application.Exceptions;
 using SmartX.Application.Interfaces;
 using SmartX.Domain.Entities;
 using System;
 using System.Collections.Generic;
 using System.Text;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace SmartX.Application.Services
 {
@@ -12,11 +16,13 @@ namespace SmartX.Application.Services
     {
         SensorResponseDto Register(SensorRegistrationDto dto);
         IReadOnlyList<SensorResponseDto> GetAll();
+        Task<SensorResponseDto> AttachFileAsync(string deviceMac, IFormFile file, CancellationToken ct = default);
     }
 
     public class SensorService(
         ISensorRepository repository,
-        IZoneValidationService zoneValidator) : ISensorService
+        IZoneValidationService zoneValidator,
+        IFileStorageService fileStorage) : ISensorService
     {
         public SensorResponseDto Register(SensorRegistrationDto dto)
         {
@@ -50,5 +56,19 @@ namespace SmartX.Application.Services
                     n.DeviceMac, n.ZoneId, n.Category,
                     zoneValidator.IsZoneChainValid(n.ZoneId), n.AttachedFileNames))
                 .ToList();
+        public async Task<SensorResponseDto> AttachFileAsync(string deviceMac, IFormFile file, CancellationToken ct = default)
+        {
+            SensorNode? node = repository.GetByMac(deviceMac)
+                ?? throw new KeyNotFoundException($"No sensor registered with MAC '{deviceMac}'.");
+
+            string savedFileName = await fileStorage.SaveAsync(deviceMac, file, ct);
+            node.AttachedFileNames.Add(savedFileName);
+
+            bool chainValid = zoneValidator.IsZoneChainValid(node.ZoneId);
+
+            return new SensorResponseDto(
+                node.DeviceMac, node.ZoneId, node.Category, chainValid, node.AttachedFileNames);
+        }
+
     }
 }

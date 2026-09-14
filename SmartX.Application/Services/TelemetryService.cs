@@ -1,0 +1,98 @@
+﻿using SmartX.Application.DTOs;
+using SmartX.Application.Interfaces;
+using SmartX.Domain.Entities;
+using SmartX.Domain.Enums;
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+namespace SmartX.Application.Services
+{
+    public interface ITelemetryService
+    {
+        TelemetryIngestResultDto IngestMoistureBatch(MoistureBatchRequestDto dto);
+        TelemetryIngestResultDto IngestPowerBatch(PowerBatchRequestDto dto);
+        TelemetryIngestResultDto IngestValveBatch(ValveBatchRequestDto dto);
+    }
+
+    public class TelemetryService(
+        ITelemetryRepository telemetryRepo,
+        IAlarmEvaluationService alarmEvaluator) : ITelemetryService
+    {
+        public TelemetryIngestResultDto IngestMoistureBatch(MoistureBatchRequestDto dto)
+        {
+            // Raw batch preserved jagged array
+            telemetryRepo.AddRawBatch(dto.Readings);
+
+            int warnings = 0, criticals = 0;
+            AlarmFloodStatusDto flood = alarmEvaluator.GetFloodStatus();
+
+            foreach (float reading in dto.Readings)
+            {
+                AlertSeverity severity = alarmEvaluator.EvaluateMoisture(reading);
+                var packet = new TelemetryPacket<float>
+                {
+                    DeviceMac = dto.DeviceMac,
+                    Value = reading,
+                    Severity = severity
+                };
+                telemetryRepo.AddPacket(packet);
+
+                if (severity == AlertSeverity.Warning) warnings++;
+                if (severity == AlertSeverity.Critical) criticals++;
+
+                // Only real alerts are shown to not flood.
+                if (severity != AlertSeverity.Info)
+                    flood = alarmEvaluator.RegisterAndCheckFlood(severity);
+            }
+
+            return new TelemetryIngestResultDto(dto.Readings.Length, warnings, criticals, flood);
+        }
+
+        public TelemetryIngestResultDto IngestPowerBatch(PowerBatchRequestDto dto)
+        {
+            telemetryRepo.AddRawBatch(dto.Readings.Select(r => (float)r).ToArray());
+
+            int warnings = 0, criticals = 0;
+            AlarmFloodStatusDto flood = alarmEvaluator.GetFloodStatus();
+
+            foreach (int reading in dto.Readings)
+            {
+                AlertSeverity severity = alarmEvaluator.EvaluateWattage(reading);
+                var packet = new TelemetryPacket<int>
+                {
+                    DeviceMac = dto.DeviceMac,
+                    Value = reading,
+                    Severity = severity
+                };
+                telemetryRepo.AddPacket(packet);
+
+                if (severity == AlertSeverity.Warning) warnings++;
+                if (severity == AlertSeverity.Critical) criticals++;
+
+                if (severity != AlertSeverity.Info)
+                    flood = alarmEvaluator.RegisterAndCheckFlood(severity);
+            }
+
+            return new TelemetryIngestResultDto(dto.Readings.Length, warnings, criticals, flood);
+        }
+
+        public TelemetryIngestResultDto IngestValveBatch(ValveBatchRequestDto dto)
+        {
+            
+            telemetryRepo.AddRawBatch(dto.Readings.Select(r => r ? 1f : 0f).ToArray());
+
+            foreach (bool reading in dto.Readings)
+            {
+                telemetryRepo.AddPacket(new TelemetryPacket<bool>
+                {
+                    DeviceMac = dto.DeviceMac,
+                    Value = reading,
+                    Severity = AlertSeverity.Info
+                });
+            }
+
+            return new TelemetryIngestResultDto(dto.Readings.Length, 0, 0, alarmEvaluator.GetFloodStatus());
+        }
+    }
+}
