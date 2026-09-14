@@ -1,6 +1,7 @@
 ﻿using Microsoft.AspNetCore.Mvc;
 using SmartX.Application.DTOs;
 using SmartX.Application.Exceptions;
+using SmartX.Application.Interfaces;
 using SmartX.Application.Services;
 
 namespace SmartX.Api.Controllers
@@ -42,6 +43,17 @@ namespace SmartX.Api.Controllers
             {
                 return NotFound(ex.Message);
             }
+        }
+
+        [HttpGet("{deviceMac}/files/{fileName}")]
+        public IActionResult DownloadFile(string deviceMac, string fileName, [FromServices] IFileStorageService fileStorage)
+        {
+            string path = fileStorage.GetFilePath(deviceMac, fileName);
+            if (!System.IO.File.Exists(path))
+                return NotFound();
+
+            string contentType = "application/octet-stream";
+            return PhysicalFile(path, contentType, fileName);
         }
     }
 }

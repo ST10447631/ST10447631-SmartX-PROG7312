@@ -89,7 +89,13 @@
                         <td>@sensor.ZoneId</td>
                         <td>@sensor.Category</td>
                         <td>@(sensor.ZoneChainValid ? "Yes" : "No")</td>
-                        <td>@string.Join(", ", sensor.AttachedFiles)</td>
+                        <td>
+                            @foreach (var fileName in sensor.AttachedFiles)
+                            {
+                                <a href="http://localhost:5250/api/sensors/@sensor.DeviceMac/files/@fileName" target="_blank">@fileName</a>
+                                <text> </text>
+                            }
+                        </td>
                     </tr>
                 }
             </tbody>

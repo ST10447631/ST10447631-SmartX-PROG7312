@@ -30,5 +30,11 @@ namespace SmartX.Infrastructure.Storage
 
             return fileName;
         }
+
+        public string GetFilePath(string deviceMac, string fileName)
+        {
+            string safeMac = deviceMac.Replace(":", "-");
+            return Path.Combine(_rootPath, safeMac, fileName);
+        }
     }
 }
