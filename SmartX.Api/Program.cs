@@ -29,7 +29,7 @@ builder.Services.AddScoped<ITelemetryService, TelemetryService>();
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("BlazorClient", policy =>
-    policy.WithOrigins("https://localhost:7079", "http://localhost:5086")
+    policy.WithOrigins("http://localhost:5086", "https://localhost:7079", "http://localhost:8080")
           .AllowAnyHeader()
           .AllowAnyMethod());
 });
