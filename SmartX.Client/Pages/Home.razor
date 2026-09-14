@@ -1,7 +1,26 @@
 ﻿@page "/"
 
-<PageTitle>Home</PageTitle>
+<PageTitle>Smart-X Gateway</PageTitle>
 
-<h1>Hello, world!</h1>
+<h1>Smart-X IoT Gateway</h1>
+<p>Select a module below to manage the connected sensor mesh.</p>
 
-Welcome to your new app.
+<div class="pillar-grid">
+    <a class="pillar-card enabled" href="/sensors">
+        <div class="pillar-title">Sensor Data Ingestion and Telemetry</div>
+        <div>Register devices, ingest moisture, power, and valve telemetry, and monitor alarm status.</div>
+        <span class="pillar-status status-active">Active</span>
+    </a>
+
+    <div class="pillar-card disabled">
+        <div class="pillar-title">Real-Time Command Stream and History</div>
+        <div>Issue manual overrides and review command history.</div>
+        <span class="pillar-status status-pending">Implemented in Part 2</span>
+    </div>
+
+    <div class="pillar-card disabled">
+        <div class="pillar-title">Network Topology and Mesh Routing</div>
+        <div>Visualise the mesh network and routing paths.</div>
+        <span class="pillar-status status-pending">Implemented in final PoE</span>
+    </div>
+</div>
