@@ -40,20 +40,7 @@ namespace SmartX.Application.Services
                 var now = DateTime.UtcNow;
                 _recentAlerts.Enqueue((now, severity));
                 Prune(now);
-
-                var window = _recentAlerts.ToList();
-                int criticalCount = window.Count(a => a.Severity == AlertSeverity.Critical);
-                double criticalPct = window.Count == 0 ? 0 : (double)criticalCount / window.Count * 100;
-
-
-                bool capExceeded = severity == AlertSeverity.Critical
-                    && window.Count >= 5
-                    && criticalPct > _t.MaxCriticalPercentageOfAlerts;
-
-                return new AlarmFloodStatusDto(
-                    window.Count, criticalCount, Math.Round(criticalPct, 1),
-                    IsFlooding: window.Count > _t.AntiFloodMaxAlertsPerWindow,
-                    CriticalCapExceeded: capExceeded);
+                return BuildStatus();
             }
         }
 
@@ -62,15 +49,21 @@ namespace SmartX.Application.Services
             lock (_lock)
             {
                 Prune(DateTime.UtcNow);
-                var window = _recentAlerts.ToList();
-                int criticalCount = window.Count(a => a.Severity == AlertSeverity.Critical);
-                double criticalPct = window.Count == 0 ? 0 : (double)criticalCount / window.Count * 100;
-
-                return new AlarmFloodStatusDto(
-                    window.Count, criticalCount, Math.Round(criticalPct, 1),
-                    IsFlooding: window.Count > _t.AntiFloodMaxAlertsPerWindow,
-                    CriticalCapExceeded: false);
+                return BuildStatus();
             }
+        }
+
+        private AlarmFloodStatusDto BuildStatus()
+        {
+            var window = _recentAlerts.ToList();
+            int criticalCount = window.Count(a => a.Severity == AlertSeverity.Critical);
+            double criticalPct = window.Count == 0 ? 0 : (double)criticalCount / window.Count * 100;
+            bool capExceeded = window.Count >= 5 && criticalPct > _t.MaxCriticalPercentageOfAlerts;
+
+            return new AlarmFloodStatusDto(
+                window.Count, criticalCount, Math.Round(criticalPct, 1),
+                IsFlooding: window.Count > _t.AntiFloodMaxAlertsPerWindow,
+                CriticalCapExceeded: capExceeded);
         }
 
         private void Prune(DateTime now)
