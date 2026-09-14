@@ -1,0 +1,139 @@
+﻿@page "/alarms"
+@using SmartX.Client.Models
+@using SmartX.Client.Services
+@inject SmartXApiClient Api
+@implements IDisposable
+
+<PageTitle>Alarm Dashboard</PageTitle>
+
+<h1>Alarm Prioritisation and Anti-Flood Monitor</h1>
+<p>Live view of alert volume against ISA-18.2-based thresholds. Refreshes automatically every 3 seconds.</p>
+
+@if (_status is not null)
+{
+    <div class="smartx-panel @(_status.IsFlooding ? "flood-active" : "")">
+        <h3>@(_status.IsFlooding ? "ALARM FLOOD DETECTED" : "Normal Operating State")</h3>
+        <div class="status-grid">
+            <div>
+                <span class="status-label">Alerts in window</span>
+                <span class="status-value">@_status.AlertsInWindow</span>
+            </div>
+            <div>
+                <span class="status-label">Critical alerts</span>
+                <span class="status-value severity-critical">@_status.CriticalCount</span>
+            </div>
+            <div>
+                <span class="status-label">Critical share</span>
+                <span class="status-value">@_status.CriticalPercentage%</span>
+            </div>
+            <div>
+                <span class="status-label">Critical cap exceeded</span>
+                <span class="status-value">@(_status.CriticalCapExceeded ? "Yes" : "No")</span>
+            </div>
+        </div>
+    </div>
+}
+else
+{
+    <p>Loading alarm status...</p>
+}
+
+<div class="smartx-panel">
+    <h3>Send Test Telemetry</h3>
+    <p>Use these to demonstrate the dashboard reacting to live data without Swagger.</p>
+
+    <div class="test-buttons">
+        <button class="btn btn-outline-success" @onclick="SendNormalMoisture">Send Normal Moisture Batch</button>
+        <button class="btn btn-outline-danger" @onclick="SendCriticalMoistureSpike">Send Critical Moisture Spike</button>
+        <button class="btn btn-outline-warning" @onclick="SendCriticalPowerSpikes">Send Repeated Power Spikes (trigger flood)</button>
+    </div>
+</div>
+
+<div class="smartx-panel">
+    <h3>Recent Ingestion Activity</h3>
+    @if (_activityLog.Count == 0)
+    {
+        <p>No telemetry sent yet this session.</p>
+    }
+    else
+    {
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Time</th>
+                    <th>Source</th>
+                    <th>Packets</th>
+                    <th>Warnings</th>
+                    <th>Criticals</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var entry in _activityLog.AsEnumerable().Reverse())
+                {
+                    <tr>
+                        <td>@entry.Time.ToString("HH:mm:ss")</td>
+                        <td>@entry.Source</td>
+                        <td>@entry.Result.PacketsIngested</td>
+                        <td class="severity-warning">@entry.Result.WarningCount</td>
+                        <td class="severity-critical">@entry.Result.CriticalCount</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</div>
+
+@code {
+    private AlarmFloodStatus? _status;
+    private readonly List<(DateTime Time, string Source, TelemetryIngestResult Result)> _activityLog = [];
+    private System.Threading.Timer? _pollTimer;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await RefreshStatus();
+        _pollTimer = new System.Threading.Timer(async _ =>
+        {
+            await InvokeAsync(async () =>
+            {
+                await RefreshStatus();
+                StateHasChanged();
+            });
+        }, null, TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(3));
+    }
+
+    private async Task RefreshStatus()
+    {
+        _status = await Api.GetFloodStatusAsync();
+    }
+
+    private async Task SendNormalMoisture()
+    {
+        var result = await Api.IngestMoistureAsync(new MoistureBatchRequest("ESP32-001", [45f, 50f, 48f]));
+        LogResult("Moisture (normal)", result);
+    }
+
+    private async Task SendCriticalMoistureSpike()
+    {
+        var result = await Api.IngestMoistureAsync(new MoistureBatchRequest("ESP32-002", [12f, 8f, 15f]));
+        LogResult("Moisture (critical)", result);
+    }
+
+    private async Task SendCriticalPowerSpikes()
+    {
+        // To demonstrate cirtical readings
+        // cap kicking in when critical alerts exceed the configured percentage
+        var result = await Api.IngestPowerAsync(new PowerBatchRequest("ESP32-003", [2200, 2300, 2150, 2400, 2250]));
+        LogResult("Power (repeated spikes)", result);
+    }
+
+    private void LogResult(string source, TelemetryIngestResult? result)
+    {
+        if (result is not null)
+            _activityLog.Add((DateTime.Now, source, result));
+    }
+
+    public void Dispose()
+    {
+        _pollTimer?.Dispose();
+    }
+}
