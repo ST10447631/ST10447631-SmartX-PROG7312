@@ -44,6 +44,7 @@ else
 
     <div class="test-buttons">
         <button class="btn btn-outline-success" @onclick="SendNormalMoisture">Send Normal Moisture Batch</button>
+        <button class="btn btn-outline-warning" @onclick="SendWarningMoistureBatch">Send Warning Moisture Batch</button>
         <button class="btn btn-outline-danger" @onclick="SendCriticalMoistureSpike">Send Critical Moisture Spike</button>
         <button class="btn btn-outline-warning" @onclick="SendCriticalPowerSpikes">Send Repeated Power Spikes (trigger flood)</button>
     </div>
@@ -110,6 +111,13 @@ else
     {
         var result = await Api.IngestMoistureAsync(new MoistureBatchRequest("ESP32-001", [45f, 50f, 48f]));
         LogResult("Moisture (normal)", result);
+    }
+
+    private async Task SendWarningMoistureBatch()
+    {
+        
+        var result = await Api.IngestMoistureAsync(new MoistureBatchRequest("ESP32-004", [28f, 25f, 30f]));
+        LogResult("Moisture (warning)", result);
     }
 
     private async Task SendCriticalMoistureSpike()
