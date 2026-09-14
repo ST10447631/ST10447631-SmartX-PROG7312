@@ -3,7 +3,13 @@
     public enum SensorCategory { Environmental, PowerConsumption, Actuator }
     public enum AlertSeverity { Info = 0, Warning = 1, Critical = 2 }
 
-    public record SensorRegistrationRequest(string DeviceMac, string ZoneId, string? ParentZoneId, SensorCategory Category);
+    public class SensorRegistrationRequest
+    {
+        public string DeviceMac { get; set; } = string.Empty;
+        public string ZoneId { get; set; } = string.Empty;
+        public string? ParentZoneId { get; set; }
+        public SensorCategory Category { get; set; } = SensorCategory.Environmental;
+    }
     public record SensorResponse(string DeviceMac, string ZoneId, SensorCategory Category, bool ZoneChainValid, List<string> AttachedFiles);
 
     public record MoistureBatchRequest(string DeviceMac, float[] Readings);

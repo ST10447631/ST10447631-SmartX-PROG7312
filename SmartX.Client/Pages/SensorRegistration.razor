@@ -1,0 +1,155 @@
+﻿@page "/sensors"
+@using SmartX.Client.Models
+@using SmartX.Client.Services
+@inject SmartXApiClient Api
+
+<PageTitle>Sensor Ingestion</PageTitle>
+
+<h1>Sensor Data Ingestion and Telemetry</h1>
+
+<div class="smartx-panel">
+    <h3>Register a Sensor</h3>
+
+    <EditForm Model="_registration" OnValidSubmit="HandleRegister">
+        <div class="mb-2">
+            <label>Device MAC Address</label>
+            <InputText class="form-control" @bind-Value="_registration.DeviceMac" />
+        </div>
+        <div class="mb-2">
+            <label>Zone ID</label>
+            <InputText class="form-control" @bind-Value="_registration.ZoneId" />
+        </div>
+        <div class="mb-2">
+            <label>Parent Zone ID (optional)</label>
+            <InputText class="form-control" @bind-Value="_registration.ParentZoneId" />
+        </div>
+        <div class="mb-2">
+            <label>Category</label>
+            <InputSelect class="form-control" @bind-Value="_registration.Category">
+                <option value="@SensorCategory.Environmental">Environmental</option>
+                <option value="@SensorCategory.PowerConsumption">Power Consumption</option>
+                <option value="@SensorCategory.Actuator">Actuator</option>
+            </InputSelect>
+        </div>
+        <button class="btn btn-primary" type="submit">Register Sensor</button>
+    </EditForm>
+
+    @if (!string.IsNullOrEmpty(_registerMessage))
+    {
+        <p class="mt-2">@_registerMessage</p>
+    }
+</div>
+
+<div class="smartx-panel">
+    <h3>Attach a File to a Sensor</h3>
+    <div class="mb-2">
+        <label>Device MAC Address</label>
+        <input class="form-control" @bind="_uploadTargetMac" />
+    </div>
+    <div class="mb-2">
+        <InputFile OnChange="HandleFileSelected" />
+    </div>
+    <button class="btn btn-secondary" @onclick="HandleUpload" disabled="@(_selectedFile is null)">
+        Upload
+    </button>
+
+    @if (!string.IsNullOrEmpty(_uploadMessage))
+    {
+        <p class="mt-2">@_uploadMessage</p>
+    }
+</div>
+
+<div class="smartx-panel">
+    <h3>Registered Sensors</h3>
+    @if (_sensors is null)
+    {
+        <p>Loading...</p>
+    }
+    else if (_sensors.Count == 0)
+    {
+        <p>No sensors registered yet.</p>
+    }
+    else
+    {
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>MAC Address</th>
+                    <th>Zone</th>
+                    <th>Category</th>
+                    <th>Zone Chain Valid</th>
+                    <th>Attached Files</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var sensor in _sensors)
+                {
+                    <tr>
+                        <td>@sensor.DeviceMac</td>
+                        <td>@sensor.ZoneId</td>
+                        <td>@sensor.Category</td>
+                        <td>@(sensor.ZoneChainValid ? "Yes" : "No")</td>
+                        <td>@string.Join(", ", sensor.AttachedFiles)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</div>
+
+@code {
+    private SensorRegistrationRequest _registration = new();
+    private List<SensorResponse>? _sensors;
+    private string? _registerMessage;
+    private string? _uploadMessage;
+    private string _uploadTargetMac = "";
+    private IBrowserFile? _selectedFile;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await RefreshSensors();
+    }
+
+    private async Task RefreshSensors()
+    {
+        _sensors = await Api.GetSensorsAsync();
+    }
+
+    private async Task HandleRegister()
+    {
+        var (success, sensor, error) = await Api.RegisterSensorAsync(_registration);
+        _registerMessage = success
+            ? $"Sensor {sensor!.DeviceMac} registered successfully."
+            : $"Registration failed: {error}";
+
+        if (success)
+        {
+            _registration = new();
+            await RefreshSensors();
+        }
+    }
+
+    private void HandleFileSelected(InputFileChangeEventArgs e)
+    {
+        _selectedFile = e.File;
+    }
+
+    private async Task HandleUpload()
+    {
+        if (_selectedFile is null || string.IsNullOrWhiteSpace(_uploadTargetMac))
+        {
+            _uploadMessage = "Select a device MAC and a file first.";
+            return;
+        }
+
+        using var content = new MultipartFormDataContent();
+        var stream = _selectedFile.OpenReadStream(maxAllowedSize: 20_000_000);
+        content.Add(new StreamContent(stream), "file", _selectedFile.Name);
+
+        var (success, error) = await Api.AttachFileAsync(_uploadTargetMac, content);
+        _uploadMessage = success ? "File attached successfully." : $"Upload failed: {error}";
+
+        if (success)
+            await RefreshSensors();
+    }
+}
