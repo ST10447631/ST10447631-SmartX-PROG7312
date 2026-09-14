@@ -28,3 +28,4 @@ public class PowerReading
     public static bool operator >(PowerReading a, PowerReading b) => a.Wattage > b.Wattage;
     public static bool operator <(PowerReading a, PowerReading b) => a.Wattage < b.Wattage;
 }
+//---------------------------------------------------------------------------EOF---------------------------------------------------------------------------//

@@ -21,3 +21,4 @@ namespace SmartX.Application.Options
         public double MaxCriticalPercentageOfAlerts { get; set; } = 5.0;
     }
 }
+//---------------------------------------------------------------------------EOF---------------------------------------------------------------------------//

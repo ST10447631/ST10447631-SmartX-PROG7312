@@ -14,3 +14,4 @@ public class SensorNode
     public SensorNode? ParentZone { get; init; }
     public List<string> AttachedFileNames { get; init; } = [];
 }
+//---------------------------------------------------------------------------EOF---------------------------------------------------------------------------//

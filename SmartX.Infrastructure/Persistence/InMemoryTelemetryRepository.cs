@@ -51,3 +51,4 @@ namespace SmartX.Infrastructure.Persistence
         public IReadOnlyList<TelemetryPacket<bool>> GetBoolPackets() => _boolPackets.AsReadOnly();
     }
 }
+//---------------------------------------------------------------------------EOF---------------------------------------------------------------------------//

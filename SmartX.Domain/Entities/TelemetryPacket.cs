@@ -16,3 +16,4 @@ public class TelemetryPacket<T> where T : struct
     public override string ToString() =>
         $"[{Timestamp:HH:mm:ss}] {DeviceMac} -> {Value} ({Severity})";
 }
+//---------------------------------------------------------------------------EOF---------------------------------------------------------------------------//

@@ -32,3 +32,4 @@ namespace SmartX.Infrastructure.Persistence
         public IReadOnlyCollection<SensorNode> GetAll() => _nodes.Values.ToList();
     }
 }
+//---------------------------------------------------------------------------EOF---------------------------------------------------------------------------//
