@@ -13,6 +13,11 @@ namespace SmartX.Application.Options
         public int WattageCriticalCeiling { get; set; } = 2000;
         public int WattageWarningCeiling { get; set; } = 1500;
 
+        // Rate-of-change alarm: a jump larger than this between two consecutive readings
+        // from the same device is a spike, even if the absolute value is still in the normal range.
+        public float MoistureSpikeDelta { get; set; } = 25f;
+        public int WattageSpikeDelta { get; set; } = 500;
+
         // Following industry standrard, more then 10 alerts in 10 minutes and its considered flooding
         public int AntiFloodWindowMinutes { get; set; } = 10;
         public int AntiFloodMaxAlertsPerWindow { get; set; } = 10;
