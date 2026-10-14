@@ -6,8 +6,11 @@ namespace SmartX.Api.Controllers
 {
     [ApiController]
     [Route("api/telemetry")]
-    public class TelemetryController(ITelemetryService telemetryService) : ControllerBase
+    public class TelemetryController(
+        ITelemetryService telemetryService,
+        IReadingAnalysisService readingAnalysis) : ControllerBase
     {
+
         [HttpPost("moisture")]
         public ActionResult<TelemetryIngestResultDto> IngestMoisture(MoistureBatchRequestDto dto)
         {
@@ -34,6 +37,11 @@ namespace SmartX.Api.Controllers
 
             return Ok(telemetryService.IngestValveBatch(dto));
         }
+
+        // Meter1 + Meter2 + ... aggregated with the overloaded + operator.
+        [HttpGet("power/aggregate")]
+        public ActionResult<AggregatePowerLoadDto> GetAggregatePowerLoad() =>
+            Ok(readingAnalysis.GetAggregatePowerLoad());
     }
 }
 //---------------------------------------------------------------------------EOF---------------------------------------------------------------------------//
