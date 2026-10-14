@@ -35,5 +35,8 @@ namespace SmartX.Client.Services
 
         public async Task<AlarmFloodStatus?> GetFloodStatusAsync() =>
             await http.GetFromJsonAsync<AlarmFloodStatus>("api/alarms/flood-status");
+
+        public async Task<AggregatePowerLoad?> GetAggregatePowerLoadAsync() =>
+            await http.GetFromJsonAsync<AggregatePowerLoad>("api/telemetry/power/aggregate");
     }
 }

@@ -17,7 +17,8 @@
     public record ValveBatchRequest(string DeviceMac, bool[] Readings);
 
     public record AlarmFloodStatus(int AlertsInWindow, int CriticalCount, double CriticalPercentage, bool IsFlooding, bool CriticalCapExceeded);
-    public record TelemetryIngestResult(int PacketsIngested, int WarningCount, int CriticalCount, AlarmFloodStatus FloodStatus);
+    public record TelemetryIngestResult(int PacketsIngested, int WarningCount, int CriticalCount, AlarmFloodStatus FloodStatus, int SpikeCount = 0);
+    public record AggregatePowerLoad(int DeviceCount, int TotalWatts, DateTime AsOf);
 
     public record ApiError(string Message);
 }

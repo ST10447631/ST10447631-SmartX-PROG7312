@@ -39,6 +39,27 @@ else
 }
 
 <div class="smartx-panel">
+    <h3>Aggregate Power Load</h3>
+    @if (_aggregate is null || _aggregate.DeviceCount == 0)
+    {
+        <p>No power meters have reported yet.</p>
+    }
+    else
+    {
+        <div class="status-grid">
+            <div>
+                <span class="status-label">Meters reporting</span>
+                <span class="status-value">@_aggregate.DeviceCount</span>
+            </div>
+            <div>
+                <span class="status-label">Combined load (W)</span>
+                <span class="status-value">@_aggregate.TotalWatts</span>
+            </div>
+        </div>
+    }
+</div>
+
+<div class="smartx-panel">
     <h3>Send Test Telemetry</h3>
     <p>Use these to demonstrate the dashboard reacting to live data without Swagger.</p>
 
@@ -47,6 +68,7 @@ else
         <button class="btn btn-outline-warning" @onclick="SendWarningMoistureBatch">Send Warning Moisture Batch</button>
         <button class="btn btn-outline-danger" @onclick="SendCriticalMoistureSpike">Send Critical Moisture Spike</button>
         <button class="btn btn-outline-warning" @onclick="SendCriticalPowerSpikes">Send Repeated Power Spikes (trigger flood)</button>
+        <button class="btn btn-outline-warning" @onclick="SendSuddenPowerJump">Send Sudden Power Jump (spike detection)</button>
     </div>
 </div>
 
@@ -66,6 +88,7 @@ else
                     <th>Packets</th>
                     <th>Warnings</th>
                     <th>Criticals</th>
+                    <th>Spikes</th>
                 </tr>
             </thead>
             <tbody>
@@ -77,6 +100,7 @@ else
                         <td>@entry.Result.PacketsIngested</td>
                         <td class="severity-warning">@entry.Result.WarningCount</td>
                         <td class="severity-critical">@entry.Result.CriticalCount</td>
+                        <td class="severity-warning">@entry.Result.SpikeCount</td>
                     </tr>
                 }
             </tbody>
@@ -86,6 +110,7 @@ else
 
 @code {
     private AlarmFloodStatus? _status;
+    private AggregatePowerLoad? _aggregate;
     private readonly List<(DateTime Time, string Source, TelemetryIngestResult Result)> _activityLog = [];
     private System.Threading.Timer? _pollTimer;
 
@@ -105,6 +130,7 @@ else
     private async Task RefreshStatus()
     {
         _status = await Api.GetFloodStatusAsync();
+        _aggregate = await Api.GetAggregatePowerLoadAsync();
     }
 
     private async Task SendNormalMoisture()
@@ -132,6 +158,15 @@ else
         // cap kicking in when critical alerts exceed the configured percentage
         var result = await Api.IngestPowerAsync(new PowerBatchRequest("ESP32-003", [2200, 2300, 2150, 2400, 2250]));
         LogResult("Power (repeated spikes)", result);
+    }
+
+    private async Task SendSuddenPowerJump()
+    {
+        // 1100 W is below the warning ceiling, so only the 320 -> 1100 jump (delta 780 > 500)
+        // triggers the rate-of-change alarm. Demonstrates the overloaded - and > operators.
+        var result = await Api.IngestPowerAsync(new PowerBatchRequest("ESP32-005", [300, 320, 1100]));
+        LogResult("Power (sudden jump)", result);
+        await RefreshStatus();
     }
 
     private void LogResult(string source, TelemetryIngestResult? result)
