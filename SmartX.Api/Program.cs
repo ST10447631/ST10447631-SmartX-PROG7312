@@ -26,6 +26,8 @@ builder.Services.AddScoped<IZoneValidationService, ZoneValidationService>();
 builder.Services.AddScoped<ISensorService, SensorService>();
 builder.Services.AddScoped<ITelemetryService, TelemetryService>();
 
+builder.Services.AddSingleton<IReadingAnalysisService, ReadingAnalysisService>();
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("BlazorClient", policy =>

@@ -17,19 +17,31 @@ namespace SmartX.Application.Services
 
     public class TelemetryService(
         ITelemetryRepository telemetryRepo,
-        IAlarmEvaluationService alarmEvaluator) : ITelemetryService
+        IAlarmEvaluationService alarmEvaluator,
+        IReadingAnalysisService readingAnalysis) : ITelemetryService
     {
         public TelemetryIngestResultDto IngestMoistureBatch(MoistureBatchRequestDto dto)
         {
             // Raw batch preserved jagged array
             telemetryRepo.AddRawBatch(dto.Readings);
 
-            int warnings = 0, criticals = 0;
+            int warnings = 0, criticals = 0, spikes = 0;
             AlarmFloodStatusDto flood = alarmEvaluator.GetFloodStatus();
 
             foreach (float reading in dto.Readings)
             {
                 AlertSeverity severity = alarmEvaluator.EvaluateMoisture(reading);
+
+                // Rate-of-change check (uses the overloaded - and > operators).
+                // A sudden jump escalates a reading that looks normal in absolute terms.
+                var spike = readingAnalysis.AnalyseMoisture(
+                    new SensorReading<float>(dto.DeviceMac, reading, DateTime.UtcNow));
+                if (spike.IsSpike)
+                {
+                    spikes++;
+                    if (severity == AlertSeverity.Info) severity = AlertSeverity.Warning;
+                }
+
                 var packet = new TelemetryPacket<float>
                 {
                     DeviceMac = dto.DeviceMac,
@@ -46,19 +58,28 @@ namespace SmartX.Application.Services
                     flood = alarmEvaluator.RegisterAndCheckFlood(severity);
             }
 
-            return new TelemetryIngestResultDto(dto.Readings.Length, warnings, criticals, flood);
+            return new TelemetryIngestResultDto(dto.Readings.Length, warnings, criticals, flood, spikes);
         }
 
         public TelemetryIngestResultDto IngestPowerBatch(PowerBatchRequestDto dto)
         {
             telemetryRepo.AddRawBatch(dto.Readings.Select(r => (float)r).ToArray());
 
-            int warnings = 0, criticals = 0;
+            int warnings = 0, criticals = 0, spikes = 0;
             AlarmFloodStatusDto flood = alarmEvaluator.GetFloodStatus();
 
             foreach (int reading in dto.Readings)
             {
                 AlertSeverity severity = alarmEvaluator.EvaluateWattage(reading);
+
+                var spike = readingAnalysis.AnalysePower(
+                    new SensorReading<int>(dto.DeviceMac, reading, DateTime.UtcNow));
+                if (spike.IsSpike)
+                {
+                    spikes++;
+                    if (severity == AlertSeverity.Info) severity = AlertSeverity.Warning;
+                }
+
                 var packet = new TelemetryPacket<int>
                 {
                     DeviceMac = dto.DeviceMac,
@@ -74,7 +95,7 @@ namespace SmartX.Application.Services
                     flood = alarmEvaluator.RegisterAndCheckFlood(severity);
             }
 
-            return new TelemetryIngestResultDto(dto.Readings.Length, warnings, criticals, flood);
+            return new TelemetryIngestResultDto(dto.Readings.Length, warnings, criticals, flood, spikes);
         }
 
         public TelemetryIngestResultDto IngestValveBatch(ValveBatchRequestDto dto)

@@ -12,6 +12,7 @@ namespace SmartX.Application.DTOs
         int PacketsIngested,
         int WarningCount,
         int CriticalCount,
-        AlarmFloodStatusDto FloodStatus);
+        AlarmFloodStatusDto FloodStatus,
+        int SpikeCount = 0);
 }
 //---------------------------------------------------------------------------EOF---------------------------------------------------------------------------//
