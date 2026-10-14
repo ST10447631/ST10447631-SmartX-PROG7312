@@ -27,11 +27,11 @@ public readonly struct SensorReading<T> : IEquatable<SensorReading<T>>, ICompara
 
     // Aggregation: Meter3 = Meter1 + Meter2 (combined load across meters).
     public static SensorReading<T> operator +(SensorReading<T> a, SensorReading<T> b) =>
-        new($"{a.DeviceMac}+{b.DeviceMac}", a.Value + b.Value, Latest(a.Timestamp, b.Timestamp));
+        new(CombinedId(a.DeviceMac, b.DeviceMac, "AGGREGATE"), a.Value + b.Value, Latest(a.Timestamp, b.Timestamp));
 
     // Delta: current - previous gives the change between two readings (spike detection).
     public static SensorReading<T> operator -(SensorReading<T> a, SensorReading<T> b) =>
-        new($"{a.DeviceMac}-{b.DeviceMac}", a.Value - b.Value, Latest(a.Timestamp, b.Timestamp));
+        new(CombinedId(a.DeviceMac, b.DeviceMac, "DELTA"), a.Value - b.Value, Latest(a.Timestamp, b.Timestamp));
 
     // Comparison operators compare the measured value (magnitude), not device or time.
     // C# requires these in pairs: > with <, >= with <=, == with !=.
@@ -53,4 +53,8 @@ public readonly struct SensorReading<T> : IEquatable<SensorReading<T>>, ICompara
     public override string ToString() => $"{DeviceMac}: {Value} @ {Timestamp:HH:mm:ss}";
 
     private static DateTime Latest(DateTime a, DateTime b) => a >= b ? a : b;
+
+    // Same device: keep its MAC, so a delta stays attributable to that sensor.
+    // Different devices: use a fixed label, so summing thousands of nodes never builds a huge string.
+    private static string CombinedId(string a, string b, string label) => a == b ? a : label;
 }
