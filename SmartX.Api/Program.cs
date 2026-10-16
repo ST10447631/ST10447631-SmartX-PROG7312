@@ -21,6 +21,9 @@ builder.Services.AddSingleton<ITelemetryRepository, InMemoryTelemetryRepository>
 builder.Services.AddSingleton<IFileStorageService, LocalFileStorageService>();
 builder.Services.AddSingleton<IAlarmEvaluationService, AlarmEvaluationService>();
 
+// Singleton: the Queue and PriorityQueue must persist across requests.
+builder.Services.AddSingleton<ITelemetryPipeline, TelemetryPipeline>();
+
 // Scoped: stateless per-request services
 builder.Services.AddScoped<IZoneValidationService, ZoneValidationService>();
 builder.Services.AddScoped<ISensorService, SensorService>();

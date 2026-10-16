@@ -18,7 +18,8 @@ namespace SmartX.Application.Services
     public class TelemetryService(
         ITelemetryRepository telemetryRepo,
         IAlarmEvaluationService alarmEvaluator,
-        IReadingAnalysisService readingAnalysis) : ITelemetryService
+        IReadingAnalysisService readingAnalysis,
+        ITelemetryPipeline pipeline) : ITelemetryService
     {
         public TelemetryIngestResultDto IngestMoistureBatch(MoistureBatchRequestDto dto)
         {
@@ -49,6 +50,11 @@ namespace SmartX.Application.Services
                     Severity = severity
                 };
                 telemetryRepo.AddPacket(packet);
+
+                // Hand the classified reading to the pipeline. Criticals go to the
+                // PriorityQueue and bypass the normal FIFO queue.
+                pipeline.Enqueue(new PipelineItem(
+                    dto.DeviceMac, SensorCategory.Environmental, reading, DateTime.UtcNow, severity));
 
                 if (severity == AlertSeverity.Warning) warnings++;
                 if (severity == AlertSeverity.Critical) criticals++;
@@ -88,6 +94,10 @@ namespace SmartX.Application.Services
                 };
                 telemetryRepo.AddPacket(packet);
 
+                // int converts to double implicitly, so no cast is needed.
+                pipeline.Enqueue(new PipelineItem(
+                    dto.DeviceMac, SensorCategory.PowerConsumption, reading, DateTime.UtcNow, severity));
+
                 if (severity == AlertSeverity.Warning) warnings++;
                 if (severity == AlertSeverity.Critical) criticals++;
 
@@ -100,7 +110,7 @@ namespace SmartX.Application.Services
 
         public TelemetryIngestResultDto IngestValveBatch(ValveBatchRequestDto dto)
         {
-            
+
             telemetryRepo.AddRawBatch(dto.Readings.Select(r => r ? 1f : 0f).ToArray());
 
             foreach (bool reading in dto.Readings)
@@ -111,6 +121,10 @@ namespace SmartX.Application.Services
                     Value = reading,
                     Severity = AlertSeverity.Info
                 });
+
+                // Valve state becomes 1 or 0 so it fits the shared double Value.
+                pipeline.Enqueue(new PipelineItem(
+                    dto.DeviceMac, SensorCategory.Actuator, reading ? 1 : 0, DateTime.UtcNow, AlertSeverity.Info));
             }
 
             return new TelemetryIngestResultDto(dto.Readings.Length, 0, 0, alarmEvaluator.GetFloodStatus());
