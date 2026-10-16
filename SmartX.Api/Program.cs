@@ -4,6 +4,7 @@ using SmartX.Application.Services;
 using SmartX.Infrastructure.Persistence;
 using SmartX.Infrastructure.Seeding;
 using SmartX.Infrastructure.Storage;
+using SmartX.Api.Workers;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -28,6 +29,10 @@ builder.Services.AddSingleton<ITelemetryPipeline, TelemetryPipeline>();
 builder.Services.AddScoped<IZoneValidationService, ZoneValidationService>();
 builder.Services.AddScoped<ISensorService, SensorService>();
 builder.Services.AddScoped<ITelemetryService, TelemetryService>();
+
+// Singleton registry (shared live state) and the worker that fills it.
+builder.Services.AddSingleton<ILiveDeviceRegistry, LiveDeviceRegistry>();
+builder.Services.AddHostedService<PipelineWorker>();
 
 builder.Services.AddSingleton<IReadingAnalysisService, ReadingAnalysisService>();
 
