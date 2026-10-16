@@ -135,7 +135,9 @@ else
 
     private async Task SendNormalMoisture()
     {
-        var result = await Api.IngestMoistureAsync(new MoistureBatchRequest("ESP32-001", [45f, 50f, 48f]));
+        // Same device as the critical button, so critical -> normal -> critical
+        // demonstrates an active error being cleared and then re-raised.
+        var result = await Api.IngestMoistureAsync(new MoistureBatchRequest("ESP32-002", [45f, 50f, 48f]));
         LogResult("Moisture (normal)", result);
     }
 
