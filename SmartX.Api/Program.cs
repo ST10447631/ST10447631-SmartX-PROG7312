@@ -35,6 +35,8 @@ builder.Services.AddSingleton<ILiveDeviceRegistry, LiveDeviceRegistry>();
 builder.Services.AddHostedService<PipelineWorker>();
 
 builder.Services.AddSingleton<IReadingAnalysisService, ReadingAnalysisService>();
+// Singleton: the undo Stack and actuator Dictionary must persist across requests.
+builder.Services.AddSingleton<ICommandService, CommandService>();
 
 builder.Services.AddCors(options =>
 {
