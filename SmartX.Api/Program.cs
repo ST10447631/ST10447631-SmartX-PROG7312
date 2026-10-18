@@ -35,8 +35,12 @@ builder.Services.AddSingleton<ILiveDeviceRegistry, LiveDeviceRegistry>();
 builder.Services.AddHostedService<PipelineWorker>();
 
 builder.Services.AddSingleton<IReadingAnalysisService, ReadingAnalysisService>();
+
 // Singleton: the undo Stack and actuator Dictionary must persist across requests.
 builder.Services.AddSingleton<ICommandService, CommandService>();
+
+// Singleton: the transition table is the learned history and must persist.
+builder.Services.AddSingleton<IPredictionEngine, PredictionEngine>();
 
 builder.Services.AddCors(options =>
 {
@@ -64,6 +68,8 @@ using (var scope = app.Services.CreateScope())
 {
     var sensorRepo = scope.ServiceProvider.GetRequiredService<ISensorRepository>();
     DataSeeder.Seed(sensorRepo);
+    // Seed learned history so Suggested Actions is populated from the first request.
+    scope.ServiceProvider.GetRequiredService<IPredictionEngine>().SeedHistory();
 }
 
 app.Run();
