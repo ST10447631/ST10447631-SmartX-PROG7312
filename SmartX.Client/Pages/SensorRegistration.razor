@@ -2,6 +2,7 @@
 @using SmartX.Client.Models
 @using SmartX.Client.Services
 @inject SmartXApiClient Api
+@inject SensorRegistrationState State
 
 <PageTitle>Sensor Ingestion</PageTitle>
 
@@ -104,11 +105,35 @@
 </div>
 
 @code {
-    private SensorRegistrationRequest _registration = new();
-    private List<SensorResponse>? _sensors;
-    private string? _registerMessage;
-    private string? _uploadMessage;
-    private string _uploadTargetMac = "";
+    // Backed by SensorRegistrationState so they survive navigation. Kept under the old names
+    // so the markup does not change.
+    private SensorRegistrationRequest _registration
+    {
+        get => State.Registration;
+        set => State.Registration = value;
+    }
+    private List<SensorResponse>? _sensors
+    {
+        get => State.Sensors;
+        set => State.Sensors = value;
+    }
+    private string? _registerMessage
+    {
+        get => State.RegisterMessage;
+        set => State.RegisterMessage = value;
+    }
+    private string? _uploadMessage
+    {
+        get => State.UploadMessage;
+        set => State.UploadMessage = value;
+    }
+    private string _uploadTargetMac
+    {
+        get => State.UploadTargetMac;
+        set => State.UploadTargetMac = value;
+    }
+
+
     private IBrowserFile? _selectedFile;
 
     protected override async Task OnInitializedAsync()
@@ -118,7 +143,16 @@
 
     private async Task RefreshSensors()
     {
-        _sensors = await Api.GetSensorsAsync();
+        try
+        {
+            _sensors = await Api.GetSensorsAsync();
+        }
+        catch (HttpRequestException)
+        {
+            // API unreachable: keep the last list instead of throwing out of the lifecycle method.
+            _registerMessage = "Could not reach the API. Showing the last known sensor list.";
+            _sensors ??= [];
+        }
     }
 
     private async Task HandleRegister()
