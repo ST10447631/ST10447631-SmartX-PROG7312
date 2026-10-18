@@ -18,6 +18,13 @@ public sealed class CommandStreamState(SmartXApiClient api) : IDisposable
     public Structures? Structures { get; private set; }
     public List<TimelinePoint> Timeline { get; private set; } = [];
 
+    // Every actuator, fetched without the user's filters so the control panel keeps all
+    // devices even when the table is filtered to another category.
+    public List<DeviceSummary> Actuators { get; private set; } = [];
+
+    // Banner text for newly raised active errors, until dismissed.
+    public string? ProactiveAlert { get; private set; }
+
     // UI state that must survive navigation.
     public string SearchTerm { get; set; } = "";
     public SensorCategory? CategoryFilter { get; set; }
@@ -33,6 +40,12 @@ public sealed class CommandStreamState(SmartXApiClient api) : IDisposable
 
     private System.Threading.Timer? _timer;
     private bool _refreshing;
+
+    // Device used by the demo buttons. Environmental, so it never flips category in the registry.
+    private const string DemoDevice = "ESP32-003";
+
+    // Errors already announced. An entry leaves when the error resolves, so a re-armed error alerts again.
+    private readonly HashSet<string> _announcedErrors = [];
 
     // Idempotent: calling it again after returning to the page does nothing.
     public void StartPolling()
@@ -101,12 +114,12 @@ public sealed class CommandStreamState(SmartXApiClient api) : IDisposable
         }
     }
 
-    // Demo: a critical moisture batch on ESP32-002. Press twice to show the HashSet blocking the duplicate.
+    // Demo: a critical moisture batch. Press twice to show the HashSet blocking the duplicate.
     public Task FireCriticalSpikeAsync() =>
         RunAsync(async () =>
         {
-            await api.IngestMoistureAsync(new MoistureBatchRequest("ESP32-002", [12f, 8f, 15f]));
-            SetMessage("Critical moisture sent to ESP32-002.", false);
+            await api.IngestMoistureAsync(new MoistureBatchRequest(DemoDevice, [12f, 8f, 15f]));
+            SetMessage($"Critical moisture sent to {DemoDevice}.", false);
             await RefreshCoreAsync(recordSearch: false);
         });
 
@@ -114,10 +127,40 @@ public sealed class CommandStreamState(SmartXApiClient api) : IDisposable
     public Task FireRecoveryAsync() =>
         RunAsync(async () =>
         {
-            await api.IngestMoistureAsync(new MoistureBatchRequest("ESP32-002", [45f, 50f, 48f]));
-            SetMessage("Normal moisture sent to ESP32-002.", false);
+            await api.IngestMoistureAsync(new MoistureBatchRequest(DemoDevice, [45f, 50f, 48f]));
+            SetMessage($"Normal moisture sent to {DemoDevice}.", false);
             await RefreshCoreAsync(recordSearch: false);
         });
+
+
+
+    public void DismissProactiveAlert()
+    {
+        ProactiveAlert = null;
+        Changed?.Invoke();
+    }
+
+    public void DismissMessage()
+    {
+        LastMessage = null;
+        Changed?.Invoke();
+    }
+
+    // Raises the banner for any active error not announced yet. HashSet.Add returns false for a
+    // known error, so only new ones pass the filter. IntersectWith then forgets resolved errors.
+    private void DetectNewErrors()
+    {
+        List<string> current = Structures?.ActiveErrors ?? [];
+
+        List<string> fresh = current.Where(e => _announcedErrors.Add(e)).ToList();
+        _announcedErrors.IntersectWith(current);
+
+        if (fresh.Count > 0)
+        {
+            string devices = string.Join(", ", fresh.Select(e => e.Split(':')[0]));
+            ProactiveAlert = $"New critical error on {devices}. The device is highlighted in the table below.";
+        }
+    }
 
     private async Task RefreshCoreAsync(bool recordSearch)
     {
@@ -138,11 +181,13 @@ public sealed class CommandStreamState(SmartXApiClient api) : IDisposable
             var history = api.GetCommandHistoryAsync();
             var states = api.GetActuatorStatesAsync();
             var structures = api.GetStructuresAsync();
+            var actuators = api.SearchDevicesAsync(
+            new DeviceSearchRequest(null, SensorCategory.Actuator, false, false));
             var timeline = SelectedDevice is null
                 ? Task.FromResult(Timeline)
                 : api.GetTimelineAsync(SelectedDevice);
 
-            await Task.WhenAll(devices, suggestions, history, states, structures, timeline);
+            await Task.WhenAll(devices, suggestions, history, states, structures, timeline, actuators);
 
             Devices = await devices;
             Suggestions = await suggestions;
@@ -150,6 +195,8 @@ public sealed class CommandStreamState(SmartXApiClient api) : IDisposable
             ActuatorStates = await states;
             Structures = await structures;
             Timeline = await timeline;
+            Actuators = await actuators;
+            DetectNewErrors();
 
             ConnectionLost = false;
             HasLoaded = true;
