@@ -19,7 +19,7 @@ public class DeviceSearchService : IDeviceSearchService
         string? term = request.Term?.Trim();
 
         // Recorded even when nothing matches: the intent is the signal, not the result.
-        if (!string.IsNullOrEmpty(term))
+        if (request.RecordSearch && !string.IsNullOrEmpty(term))
             _prediction.RecordEvent($"search:{term}");
 
         // HashSet copy so the per-device "has active error" check is O(1).

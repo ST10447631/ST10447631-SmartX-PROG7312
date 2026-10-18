@@ -9,7 +9,10 @@ public sealed record SuggestionDto(string Kind, string Title, string Reason, dou
 public sealed record PredictionStatsDto(int TrackedStates, int TransitionsLearned, long EventsRecorded);
 
 // Search box plus the category and alert-state filters, in one request.
-public sealed record DeviceSearchRequestDto(string? Term, SensorCategory? Category, bool ActiveErrorsOnly);
+// RecordSearch is true only when the user submits a search. Background polling
+// re-runs the same query every few seconds and must not count as user intent.
+public sealed record DeviceSearchRequestDto(
+    string? Term, SensorCategory? Category, bool ActiveErrorsOnly, bool RecordSearch = false);
 
 public sealed record DeviceSummaryDto(
     string DeviceMac,
