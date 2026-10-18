@@ -11,4 +11,5 @@ public sealed class SensorRegistrationState
     public string? RegisterMessage { get; set; }
     public string? UploadMessage { get; set; }
     public string UploadTargetMac { get; set; } = "";
+    public bool ConnectionLost { get; set; }
 }

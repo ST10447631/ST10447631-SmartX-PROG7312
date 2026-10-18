@@ -7,6 +7,12 @@
 <PageTitle>Sensor Ingestion</PageTitle>
 
 <h1>Sensor Data Ingestion and Telemetry</h1>
+@if (State.ConnectionLost)
+{
+    <div class="cs-banner cs-banner-error" role="alert">
+        Connection to the API lost. Showing the last known sensor list. Reload the list by revisiting this page once the API is back.
+    </div>
+}
 
 <div class="smartx-panel">
     <h3>Register a Sensor</h3>
@@ -134,6 +140,7 @@
     }
 
 
+
     private IBrowserFile? _selectedFile;
 
     protected override async Task OnInitializedAsync()
@@ -146,11 +153,12 @@
         try
         {
             _sensors = await Api.GetSensorsAsync();
+            State.ConnectionLost = false;
         }
-        catch (HttpRequestException)
+        catch (Exception)
         {
-            // API unreachable: keep the last list instead of throwing out of the lifecycle method.
-            _registerMessage = "Could not reach the API. Showing the last known sensor list.";
+            // Broad on purpose: any failure here would otherwise escape OnInitializedAsync and break the page.
+            State.ConnectionLost = true;
             _sensors ??= [];
         }
     }
