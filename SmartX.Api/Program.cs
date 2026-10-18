@@ -44,6 +44,9 @@ builder.Services.AddSingleton<IPredictionEngine, PredictionEngine>();
 
 builder.Services.AddScoped<IDeviceSearchService, DeviceSearchService>();
 
+// Startup demo seeder: runs after PipelineWorker so the pipeline is already draining.
+builder.Services.AddHostedService<DemoSeedWorker>();
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("BlazorClient", policy =>
