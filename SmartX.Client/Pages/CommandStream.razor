@@ -1,0 +1,389 @@
+﻿@page "/command-stream"
+@using System.Globalization
+@using System.Text
+@using SmartX.Client.Models
+@using SmartX.Client.Services
+@inject CommandStreamState State
+@implements IDisposable
+
+<PageTitle>Command Stream</PageTitle>
+
+<h1>Real-Time Command Stream and History</h1>
+<p>Live device state, manual overrides with undo, and suggested actions. Refreshes automatically every 3 seconds. Last updated: @LastUpdatedText</p>
+
+@if (State.ConnectionLost)
+{
+    <div class="cs-banner cs-banner-error" role="alert">
+        Connection to the API lost. Showing the last known data. Retrying every 3 seconds.
+    </div>
+}
+
+@if (State.ProactiveAlert is not null)
+{
+    <div class="cs-banner cs-banner-alert" role="alert">
+        <span>@State.ProactiveAlert</span>
+        <button class="btn btn-sm btn-outline-secondary" @onclick="State.DismissProactiveAlert">Dismiss</button>
+    </div>
+}
+
+@if (State.LastMessage is not null)
+{
+    <div class="cs-banner @(State.LastMessageIsError ? "cs-banner-error" : "cs-banner-success")">
+        <span>@State.LastMessage</span>
+        <button class="btn btn-sm btn-outline-secondary" @onclick="State.DismissMessage">Dismiss</button>
+    </div>
+}
+
+@if (!State.HasLoaded)
+{
+    <div class="smartx-panel">
+        <p>@(State.ConnectionLost ? "Waiting for the API to respond..." : "Loading live data...")</p>
+    </div>
+}
+else
+{
+    <div class="smartx-panel">
+        <h3>Suggested Actions</h3>
+        <p class="panel-note">
+            Proactive items come from devices with an active error. Pattern items come from learned search and command history.
+        </p>
+        @if (State.Suggestions.Count == 0)
+        {
+            <p class="empty-state">No suggestions yet. Search for devices or issue commands and the engine will learn from them.</p>
+        }
+        else
+        {
+            <ul class="suggestion-list">
+                @foreach (var s in State.Suggestions)
+                {
+                    var suggestion = s;
+                    <li class="suggestion-item @SuggestionClass(suggestion)">
+                        <div>
+                            <span class="suggestion-kind">@suggestion.Kind</span>
+                            <div class="suggestion-title">@suggestion.Title</div>
+                            <div class="suggestion-meta">@suggestion.Reason. Confidence @ConfidenceText(suggestion.Confidence)</div>
+                        </div>
+                        <button class="btn btn-sm btn-primary" @onclick="() => State.ApplySuggestionAsync(suggestion)">Apply</button>
+                    </li>
+                }
+            </ul>
+        }
+    </div>
+
+    <div class="smartx-panel">
+        <h3>Devices</h3>
+        <div class="filter-bar">
+            <input class="form-control" placeholder="Search by MAC address" aria-label="Search by MAC address"
+                   @bind="State.SearchTerm" @bind:event="oninput" @onkeydown="OnSearchKeyDown" />
+            <select class="form-select" aria-label="Category filter"
+                    value="@(State.CategoryFilter?.ToString() ?? "")" @onchange="OnCategoryChanged">
+                <option value="">All categories</option>
+                <option value="Environmental">Environmental</option>
+                <option value="PowerConsumption">Power Consumption</option>
+                <option value="Actuator">Actuator</option>
+            </select>
+            <div class="form-check">
+                <input id="activeOnly" class="form-check-input" type="checkbox"
+                       checked="@State.ActiveErrorsOnly" @onchange="OnActiveOnlyChanged" />
+                <label class="form-check-label" for="activeOnly">Active errors only</label>
+            </div>
+            <button class="btn btn-primary" @onclick="State.SubmitSearchAsync">Search</button>
+            <button class="btn btn-outline-secondary" @onclick="ClearFilters">Clear</button>
+        </div>
+
+        <p class="panel-note">Showing @State.Devices.Count devices. Select a row to show its timeline.</p>
+
+        @if (State.Devices.Count == 0)
+        {
+            <p class="empty-state">No devices match the current filters.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-sm device-table">
+                    <thead>
+                        <tr>
+                            <th>MAC Address</th>
+                            <th>Category</th>
+                            <th>Last Value</th>
+                            <th>Status</th>
+                            <th>Last Seen</th>
+                            <th class="text-end">Readings</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var d in State.Devices)
+                        {
+                            var mac = d.DeviceMac;
+                            <tr class="@RowClass(d)" @onclick="() => State.SelectDeviceAsync(mac)">
+                                <td>@d.DeviceMac</td>
+                                <td>@CategoryLabel(d.Category)</td>
+                                <td>@FormatValue(d)</td>
+                                <td><span class="@SeverityClass(d.LastSeverity)">@StatusText(d)</span></td>
+                                <td>@d.LastSeen.ToLocalTime().ToString("HH:mm:ss")</td>
+                                <td class="text-end">@d.ReadingCount</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+
+    <div class="smartx-panel">
+        <div class="panel-header">
+            <h3>Actuator Controls</h3>
+            <button class="btn btn-outline-secondary btn-sm" @onclick="State.UndoAsync"
+                    disabled="@(State.History.Count == 0)">
+                Undo Last Command
+            </button>
+        </div>
+
+        @if (State.Actuators.Count == 0)
+        {
+            <p class="empty-state">No actuators have reported yet.</p>
+        }
+        else
+        {
+            <div class="actuator-grid">
+                @foreach (var a in State.Actuators)
+                {
+                    var mac = a.DeviceMac;
+                    var current = State.ActuatorStates.GetValueOrDefault(mac, ActuatorState.Off);
+                    <div class="actuator-card @(current == ActuatorState.On ? "actuator-on" : "")">
+                        <div class="actuator-name">@mac</div>
+                        <div class="actuator-state">@(current == ActuatorState.On ? "On" : "Off")</div>
+                        <div class="actuator-buttons">
+                            <button class="btn btn-sm btn-success" disabled="@(current == ActuatorState.On)"
+                                    @onclick="() => State.IssueCommandAsync(mac, ActuatorState.On)">
+                                Turn On
+                            </button>
+                            <button class="btn btn-sm btn-outline-danger" disabled="@(current == ActuatorState.Off)"
+                                    @onclick="() => State.IssueCommandAsync(mac, ActuatorState.Off)">
+                                Turn Off
+                            </button>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+
+    <div class="smartx-panel">
+        <h3>Command History</h3>
+        <p class="panel-note">Newest first. Undo reverts the top entry.</p>
+        @if (State.History.Count == 0)
+        {
+            <p class="empty-state">No commands issued yet.</p>
+        }
+        else
+        {
+            <ul class="history-list">
+                @foreach (var c in State.History.Take(10))
+                {
+                    <li>
+                        <span class="history-id">#@c.Id</span>
+                        <span>@c.DeviceMac: @c.PreviousState to @c.NewState</span>
+                        <span class="history-time">@c.IssuedAt.ToLocalTime().ToString("HH:mm:ss")</span>
+                    </li>
+                }
+            </ul>
+        }
+    </div>
+
+    <div class="smartx-panel">
+        <h3>Device Timeline</h3>
+        @if (State.SelectedDevice is null)
+        {
+            <p class="empty-state">Select a device in the table to see its readings over time.</p>
+        }
+        else if (State.Timeline.Count < 2)
+        {
+            <p class="empty-state">@State.SelectedDevice has too few readings to draw a chart.</p>
+        }
+        else
+        {
+            var chart = BuildChart();
+            <p class="panel-note">@State.SelectedDevice: @State.Timeline.Count readings in timestamp order (SortedDictionary).</p>
+            @* Axis labels are HTML below the chart: Razor swallows an SVG text element inside code blocks. *@
+            <svg viewBox="0 0 @ChartWidth @ChartHeight" class="timeline-chart" role="img"
+                 aria-label="Timeline of readings for @State.SelectedDevice">
+                <line class="chart-grid" x1="@ChartPad" x2="@(ChartWidth - ChartPad)" y1="@ChartPad" y2="@ChartPad" />
+                <line class="chart-grid" x1="@ChartPad" x2="@(ChartWidth - ChartPad)" y1="@(ChartHeight - ChartPad)" y2="@(ChartHeight - ChartPad)" />
+                <polyline class="chart-line" points="@chart.Points" />
+            </svg>
+            <div class="chart-legend">
+                <span>Min @chart.Min.ToString("0.#")</span>
+                <span>Max @chart.Max.ToString("0.#")</span>
+                <span>@TimeRangeText()</span>
+            </div>
+        }
+    </div>
+
+    <div class="smartx-panel">
+        <h3>Data Structure Diagnostics</h3>
+        <p class="panel-note">Live counts from the in-memory structures inside the API.</p>
+        <div class="status-grid">
+            @foreach (var (label, value) in StructureStats())
+            {
+                <div>
+                    <span class="status-label">@label</span>
+                    <span class="status-value">@value</span>
+                </div>
+            }
+        </div>
+    </div>
+
+    <div class="smartx-panel">
+        <h3>Demo Controls</h3>
+        <p>
+            Sends real telemetry to the API for ESP32-003, an environmental sensor. Send the critical batch twice to see
+            the HashSet suppress the duplicate, then send the recovery batch to clear the error.
+        </p>
+        <div class="test-buttons">
+            <button class="btn btn-outline-danger" @onclick="State.FireCriticalSpikeAsync">Send Critical Moisture</button>
+            <button class="btn btn-outline-success" @onclick="State.FireRecoveryAsync">Send Recovery Moisture</button>
+        </div>
+    </div>
+}
+
+@code {
+    private const int ChartWidth = 640;
+    private const int ChartHeight = 220;
+    private const int ChartPad = 36;
+
+    protected override void OnInitialized()
+    {
+        // Subscribe before starting, so the first poll's Changed event is not missed.
+        State.Changed += OnStateChanged;
+        State.StartPolling();
+    }
+
+    // Raised from the timer thread, so hop back onto the component's context.
+    private void OnStateChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private async Task OnSearchKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await State.SubmitSearchAsync();
+    }
+
+    private async Task OnCategoryChanged(ChangeEventArgs e)
+    {
+        State.CategoryFilter = Enum.TryParse<SensorCategory>(e.Value?.ToString(), out var category) ? category : null;
+        await State.RefreshAsync();
+    }
+
+    private async Task OnActiveOnlyChanged(ChangeEventArgs e)
+    {
+        State.ActiveErrorsOnly = e.Value is true;
+        await State.RefreshAsync();
+    }
+
+    private async Task ClearFilters()
+    {
+        State.SearchTerm = "";
+        State.CategoryFilter = null;
+        State.ActiveErrorsOnly = false;
+        await State.RefreshAsync();
+    }
+
+    private string LastUpdatedText =>
+        State.LastUpdated?.ToString("HH:mm:ss") ?? "not yet";
+
+    private static string SuggestionClass(Suggestion s) =>
+        string.Equals(s.Kind, "Proactive", StringComparison.OrdinalIgnoreCase)
+            ? "suggestion-proactive" : "suggestion-pattern";
+
+    // Handles a 0..1 fraction or a 0..100 value, until the engine's scale is confirmed.
+    private static string ConfidenceText(double c) =>
+        c <= 1.0 ? c.ToString("P0") : $"{c:0}%";
+
+    private string RowClass(DeviceSummary d)
+    {
+        string css = d.HasActiveError ? "row-error" : "";
+        if (d.DeviceMac == State.SelectedDevice) css += " row-selected";
+        return css;
+    }
+
+    private static string SeverityClass(AlertSeverity severity) => severity switch
+    {
+        AlertSeverity.Critical => "severity-critical",
+        AlertSeverity.Warning => "severity-warning",
+        _ => "severity-info"
+    };
+
+    private static string StatusText(DeviceSummary d) =>
+        d.HasActiveError ? "Active error" : d.LastSeverity switch
+        {
+            AlertSeverity.Critical => "Critical",
+            AlertSeverity.Warning => "Warning",
+            _ => "Normal"
+        };
+
+    private static string CategoryLabel(SensorCategory category) => category switch
+    {
+        SensorCategory.PowerConsumption => "Power Consumption",
+        _ => category.ToString()
+    };
+
+    private static string FormatValue(DeviceSummary d) => d.Category switch
+    {
+        SensorCategory.Environmental => $"{d.LastValue:0.0} %",
+        SensorCategory.PowerConsumption => $"{d.LastValue:0} W",
+        _ => d.LastValue >= 0.5 ? "On" : "Off"
+    };
+
+    // Maps readings to SVG coordinates. InvariantCulture matters: with a comma decimal
+    // separator (en-ZA) the points string would be invalid and the line would not draw.
+    private (string Points, double Min, double Max) BuildChart()
+    {
+        var data = State.Timeline;
+        double min = data.Min(p => p.Value);
+        double max = data.Max(p => p.Value);
+        double range = max - min < 1e-9 ? 1 : max - min; // flat series: avoid dividing by zero
+        double plotWidth = ChartWidth - 2 * ChartPad;
+        double plotHeight = ChartHeight - 2 * ChartPad;
+
+        var sb = new StringBuilder();
+        for (int i = 0; i < data.Count; i++)
+        {
+            double x = ChartPad + plotWidth * i / (data.Count - 1);
+            double y = ChartPad + plotHeight * (1 - (data[i].Value - min) / range);
+            sb.Append(x.ToString("0.#", CultureInfo.InvariantCulture)).Append(',')
+              .Append(y.ToString("0.#", CultureInfo.InvariantCulture)).Append(' ');
+        }
+        return (sb.ToString().TrimEnd(), min, max);
+    }
+
+    private string TimeRangeText()
+    {
+        var data = State.Timeline;
+        return $"{data[0].Timestamp.ToLocalTime():HH:mm:ss} to {data[^1].Timestamp.ToLocalTime():HH:mm:ss}";
+    }
+
+    private IEnumerable<(string Label, string Value)> StructureStats()
+    {
+        var s = State.Structures;
+        if (s is null) yield break;
+
+        yield return ("Queue<T> depth (normal FIFO)", s.Pipeline.NormalQueueDepth.ToString());
+        yield return ("PriorityQueue depth (critical)", s.Pipeline.PriorityQueueDepth.ToString());
+        yield return ("Total enqueued", s.Pipeline.TotalEnqueued.ToString());
+        yield return ("Critical queue bypasses", s.Pipeline.CriticalBypassCount.ToString());
+        yield return ("Dictionary devices (O(1) by MAC)", s.Registry.DeviceCount.ToString());
+        yield return ("SortedDictionary timeline points", s.Registry.TimelinePointCount.ToString());
+        yield return ("HashSet active errors", s.Registry.ActiveErrorCount.ToString());
+        yield return ("Duplicate errors suppressed", s.Registry.DuplicateErrorsSuppressed.ToString());
+        yield return ("Stack<T> undo depth", s.Commands.UndoStackDepth.ToString());
+        yield return ("Commands issued", s.Commands.TotalIssued.ToString());
+        yield return ("Prediction states tracked", s.Prediction.TrackedStates.ToString());
+        yield return ("Transitions learned", s.Prediction.TransitionsLearned.ToString());
+    }
+
+    public void Dispose()
+    {
+        // Unsubscribe and stop the timer, but the data stays in CommandStreamState.
+        State.Changed -= OnStateChanged;
+        State.StopPolling();
+    }
+}
