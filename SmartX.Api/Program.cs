@@ -42,6 +42,8 @@ builder.Services.AddSingleton<ICommandService, CommandService>();
 // Singleton: the transition table is the learned history and must persist.
 builder.Services.AddSingleton<IPredictionEngine, PredictionEngine>();
 
+builder.Services.AddScoped<IDeviceSearchService, DeviceSearchService>();
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("BlazorClient", policy =>
