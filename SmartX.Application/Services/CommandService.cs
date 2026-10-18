@@ -20,6 +20,11 @@ public class CommandService : ICommandService
     private long _nextId;
     private long _totalIssued;
 
+    // Every successful command is also a learning event for the prediction engine.
+    private readonly IPredictionEngine _prediction;
+
+    public CommandService(IPredictionEngine prediction) => _prediction = prediction;
+
     public CommandResultDto Issue(string deviceMac, ActuatorState state)
     {
         lock (_lock)
@@ -36,6 +41,10 @@ public class CommandService : ICommandService
             _states[deviceMac] = state;
             _history.Push(record);
             _totalIssued++;
+
+            // Undo is deliberately not recorded: it is a correction, not a user intent signal.
+            // Safe to call under our lock: the engine never calls back into this service.
+            _prediction.RecordEvent($"command:{deviceMac}:{state}");
 
             return new CommandResultDto(true, $"{deviceMac} set to {state}.", ToDto(record));
         }
