@@ -17,4 +17,7 @@ builder.Services.AddScoped<SmartXApiClient>();
 // state (data, search text, filters, selected device) survives page navigation.
 builder.Services.AddScoped<CommandStreamState>();
 
+builder.Services.AddScoped<AlarmDashboardState>();
+builder.Services.AddScoped<SensorRegistrationState>();
+
 await builder.Build().RunAsync();

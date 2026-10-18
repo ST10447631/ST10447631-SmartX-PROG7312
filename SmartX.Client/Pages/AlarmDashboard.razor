@@ -1,7 +1,6 @@
 ﻿@page "/alarms"
-@using SmartX.Client.Models
 @using SmartX.Client.Services
-@inject SmartXApiClient Api
+@inject AlarmDashboardState State
 @implements IDisposable
 
 <PageTitle>Alarm Dashboard</PageTitle>
@@ -9,38 +8,45 @@
 <h1>Alarm Prioritisation and Anti-Flood Monitor</h1>
 <p>Live view of alert volume against ISA-18.2-based thresholds. Refreshes automatically every 3 seconds.</p>
 
-@if (_status is not null)
+@if (State.ConnectionLost)
 {
-    <div class="smartx-panel @(_status.IsFlooding ? "flood-active" : "")">
-        <h3>@(_status.IsFlooding ? "ALARM FLOOD DETECTED" : "Normal Operating State")</h3>
+    <div class="cs-banner cs-banner-error" role="alert">
+        Connection to the API lost. Showing the last known data. Retrying every 3 seconds.
+    </div>
+}
+
+@if (State.Status is not null)
+{
+    <div class="smartx-panel @(State.Status.IsFlooding ? "flood-active" : "")">
+        <h3>@(State.Status.IsFlooding ? "ALARM FLOOD DETECTED" : "Normal Operating State")</h3>
         <div class="status-grid">
             <div>
                 <span class="status-label">Alerts in window</span>
-                <span class="status-value">@_status.AlertsInWindow</span>
+                <span class="status-value">@State.Status.AlertsInWindow</span>
             </div>
             <div>
                 <span class="status-label">Critical alerts</span>
-                <span class="status-value severity-critical">@_status.CriticalCount</span>
+                <span class="status-value severity-critical">@State.Status.CriticalCount</span>
             </div>
             <div>
                 <span class="status-label">Critical share</span>
-                <span class="status-value">@_status.CriticalPercentage%</span>
+                <span class="status-value">@State.Status.CriticalPercentage%</span>
             </div>
             <div>
                 <span class="status-label">Critical cap exceeded</span>
-                <span class="status-value">@(_status.CriticalCapExceeded ? "Yes" : "No")</span>
+                <span class="status-value">@(State.Status.CriticalCapExceeded ? "Yes" : "No")</span>
             </div>
         </div>
     </div>
 }
 else
 {
-    <p>Loading alarm status...</p>
+    <p>@(State.ConnectionLost ? "Waiting for the API to respond..." : "Loading alarm status...")</p>
 }
 
 <div class="smartx-panel">
     <h3>Aggregate Power Load</h3>
-    @if (_aggregate is null || _aggregate.DeviceCount == 0)
+    @if (State.Aggregate is null || State.Aggregate.DeviceCount == 0)
     {
         <p>No power meters have reported yet.</p>
     }
@@ -49,11 +55,11 @@ else
         <div class="status-grid">
             <div>
                 <span class="status-label">Meters reporting</span>
-                <span class="status-value">@_aggregate.DeviceCount</span>
+                <span class="status-value">@State.Aggregate.DeviceCount</span>
             </div>
             <div>
                 <span class="status-label">Combined load (W)</span>
-                <span class="status-value">@_aggregate.TotalWatts</span>
+                <span class="status-value">@State.Aggregate.TotalWatts</span>
             </div>
         </div>
     }
@@ -64,17 +70,17 @@ else
     <p>Use these to demonstrate the dashboard reacting to live data without Swagger.</p>
 
     <div class="test-buttons">
-        <button class="btn btn-outline-success" @onclick="SendNormalMoisture">Send Normal Moisture Batch</button>
-        <button class="btn btn-outline-warning" @onclick="SendWarningMoistureBatch">Send Warning Moisture Batch</button>
-        <button class="btn btn-outline-danger" @onclick="SendCriticalMoistureSpike">Send Critical Moisture Spike</button>
-        <button class="btn btn-outline-warning" @onclick="SendCriticalPowerSpikes">Send Repeated Power Spikes (trigger flood)</button>
-        <button class="btn btn-outline-warning" @onclick="SendSuddenPowerJump">Send Sudden Power Jump (spike detection)</button>
+        <button class="btn btn-outline-success" @onclick="State.SendNormalMoistureAsync">Send Normal Moisture Batch</button>
+        <button class="btn btn-outline-warning" @onclick="State.SendWarningMoistureAsync">Send Warning Moisture Batch</button>
+        <button class="btn btn-outline-danger" @onclick="State.SendCriticalMoistureAsync">Send Critical Moisture Spike</button>
+        <button class="btn btn-outline-warning" @onclick="State.SendCriticalPowerAsync">Send Repeated Power Spikes (trigger flood)</button>
+        <button class="btn btn-outline-warning" @onclick="State.SendPowerJumpAsync">Send Sudden Power Jump (spike detection)</button>
     </div>
 </div>
 
 <div class="smartx-panel">
     <h3>Recent Ingestion Activity</h3>
-    @if (_activityLog.Count == 0)
+    @if (State.ActivityLog.Count == 0)
     {
         <p>No telemetry sent yet this session.</p>
     }
@@ -92,7 +98,7 @@ else
                 </tr>
             </thead>
             <tbody>
-                @foreach (var entry in _activityLog.AsEnumerable().Reverse())
+                @foreach (var entry in State.ActivityLog)
                 {
                     <tr>
                         <td>@entry.Time.ToString("HH:mm:ss")</td>
@@ -109,76 +115,20 @@ else
 </div>
 
 @code {
-    private AlarmFloodStatus? _status;
-    private AggregatePowerLoad? _aggregate;
-    private readonly List<(DateTime Time, string Source, TelemetryIngestResult Result)> _activityLog = [];
-    private System.Threading.Timer? _pollTimer;
-
-    protected override async Task OnInitializedAsync()
+    protected override void OnInitialized()
     {
-        await RefreshStatus();
-        _pollTimer = new System.Threading.Timer(async _ =>
-        {
-            await InvokeAsync(async () =>
-            {
-                await RefreshStatus();
-                StateHasChanged();
-            });
-        }, null, TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(3));
+        // Subscribe before starting, so the first poll's Changed event is not missed.
+        State.Changed += OnStateChanged;
+        State.StartPolling();
     }
 
-    private async Task RefreshStatus()
-    {
-        _status = await Api.GetFloodStatusAsync();
-        _aggregate = await Api.GetAggregatePowerLoadAsync();
-    }
-
-    private async Task SendNormalMoisture()
-    {
-        // Same device as the critical button, so critical -> normal -> critical
-        // demonstrates an active error being cleared and then re-raised.
-        var result = await Api.IngestMoistureAsync(new MoistureBatchRequest("ESP32-002", [45f, 50f, 48f]));
-        LogResult("Moisture (normal)", result);
-    }
-
-    private async Task SendWarningMoistureBatch()
-    {
-        
-        var result = await Api.IngestMoistureAsync(new MoistureBatchRequest("ESP32-004", [28f, 25f, 30f]));
-        LogResult("Moisture (warning)", result);
-    }
-
-    private async Task SendCriticalMoistureSpike()
-    {
-        var result = await Api.IngestMoistureAsync(new MoistureBatchRequest("ESP32-002", [12f, 8f, 15f]));
-        LogResult("Moisture (critical)", result);
-    }
-
-    private async Task SendCriticalPowerSpikes()
-    {
-        // To demonstrate cirtical readings
-        // cap kicking in when critical alerts exceed the configured percentage
-        var result = await Api.IngestPowerAsync(new PowerBatchRequest("ESP32-003", [2200, 2300, 2150, 2400, 2250]));
-        LogResult("Power (repeated spikes)", result);
-    }
-
-    private async Task SendSuddenPowerJump()
-    {
-        // 1100 W is below the warning ceiling, so only the 320 -> 1100 jump (delta 780 > 500)
-        // triggers the rate-of-change alarm. Demonstrates the overloaded - and > operators.
-        var result = await Api.IngestPowerAsync(new PowerBatchRequest("ESP32-005", [300, 320, 1100]));
-        LogResult("Power (sudden jump)", result);
-        await RefreshStatus();
-    }
-
-    private void LogResult(string source, TelemetryIngestResult? result)
-    {
-        if (result is not null)
-            _activityLog.Add((DateTime.Now, source, result));
-    }
+    // Raised from the timer thread, so hop back onto the component's context.
+    private void OnStateChanged() => _ = InvokeAsync(StateHasChanged);
 
     public void Dispose()
     {
-        _pollTimer?.Dispose();
+        // The data and log stay in AlarmDashboardState.
+        State.Changed -= OnStateChanged;
+        State.StopPolling();
     }
 }
