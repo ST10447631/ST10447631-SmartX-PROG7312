@@ -81,20 +81,20 @@ public class PredictionEngine : IPredictionEngine
     {
         lock (_lock)
         {
-            // Critical moisture on ESP32-002: users search the pump, then switch it on.
-            Bump(AlertKey("ESP32-002"), "search:Pump A", 6);
+            // Critical moisture on ESP32-002: users look at the pump (008), then switch it on.
+            Bump(AlertKey("ESP32-002"), "search:ESP32-008", 6);
             Bump(AlertKey("ESP32-002"), "command:ESP32-008:On", 4);
-            Bump(AlertKey("ESP32-002"), "search:Valve 2", 1);
+            Bump(AlertKey("ESP32-002"), "search:ESP32-009", 1);
 
-            // Critical power on ESP32-003: users shed load by switching the relay off.
+            // Critical power on ESP32-003: users shed load by switching the relay (011) off.
             Bump(AlertKey("ESP32-003"), "command:ESP32-011:Off", 5);
-            Bump(AlertKey("ESP32-003"), "search:Smart Relay", 2);
+            Bump(AlertKey("ESP32-003"), "search:ESP32-011", 2);
 
             // Everyday sequences so Pattern suggestions work without any alert.
-            Bump("search:Pump A", "command:ESP32-008:On", 7);
-            Bump("search:Pump A", "search:Moisture Sensor B", 1);
-            Bump("command:ESP32-008:On", "search:Moisture Sensor B", 3);
-            Bump("search:Moisture Sensor B", "search:Pump A", 5);
+            Bump("search:ESP32-008", "command:ESP32-008:On", 7);
+            Bump("search:ESP32-008", "search:ESP32-002", 1);
+            Bump("command:ESP32-008:On", "search:ESP32-002", 3);
+            Bump("search:ESP32-002", "search:ESP32-008", 5);
         }
     }
 
