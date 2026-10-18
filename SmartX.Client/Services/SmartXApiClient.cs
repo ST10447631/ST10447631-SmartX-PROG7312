@@ -38,5 +38,36 @@ namespace SmartX.Client.Services
 
         public async Task<AggregatePowerLoad?> GetAggregatePowerLoadAsync() =>
             await http.GetFromJsonAsync<AggregatePowerLoad>("api/telemetry/power/aggregate");
+
+        // Commands: a rejected command (e.g. "already On") comes back as 400 but still carries
+        // a CommandResult body, so read the body whatever the status instead of throwing.
+        public async Task<CommandResult?> IssueCommandAsync(IssueCommandRequest request) =>
+            await (await http.PostAsJsonAsync("api/commands", request)).Content.ReadFromJsonAsync<CommandResult>();
+
+        public async Task<CommandResult?> UndoCommandAsync() =>
+            await (await http.PostAsync("api/commands/undo", null)).Content.ReadFromJsonAsync<CommandResult>();
+
+        public async Task<List<CommandRecordItem>> GetCommandHistoryAsync() =>
+            await http.GetFromJsonAsync<List<CommandRecordItem>>("api/commands/history") ?? [];
+
+        public async Task<Dictionary<string, ActuatorState>> GetActuatorStatesAsync() =>
+            await http.GetFromJsonAsync<Dictionary<string, ActuatorState>>("api/commands/states") ?? [];
+
+        public async Task<List<Suggestion>> GetSuggestionsAsync() =>
+            await http.GetFromJsonAsync<List<Suggestion>>("api/insights/suggestions") ?? [];
+
+        // Unlike the command calls, a failed search is a real error, so EnsureSuccessStatusCode throws.
+        public async Task<List<DeviceSummary>> SearchDevicesAsync(DeviceSearchRequest request)
+        {
+            var response = await http.PostAsJsonAsync("api/insights/search", request);
+            response.EnsureSuccessStatusCode();
+            return await response.Content.ReadFromJsonAsync<List<DeviceSummary>>() ?? [];
+        }
+
+        public async Task<List<TimelinePoint>> GetTimelineAsync(string deviceMac) =>
+            await http.GetFromJsonAsync<List<TimelinePoint>>($"api/devices/{Uri.EscapeDataString(deviceMac)}/timeline") ?? [];
+
+        public async Task<Structures?> GetStructuresAsync() =>
+            await http.GetFromJsonAsync<Structures>("api/diagnostics/structures");
     }
 }
