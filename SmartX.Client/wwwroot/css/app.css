@@ -236,3 +236,10 @@ body {
     flex-wrap: wrap;
     margin-top: 0.75rem;
 }
+
+/* Network Topology nav item: visible but not navigable until the final PoE. */
+.nav-link-disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    pointer-events: none;
+}
