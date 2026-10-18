@@ -13,4 +13,8 @@ builder.Services.AddScoped(sp => new HttpClient
 });
 builder.Services.AddScoped<SmartXApiClient>();
 
+// Scoped = one instance per browser session in Blazor WASM, so the Command Stream
+// state (data, search text, filters, selected device) survives page navigation.
+builder.Services.AddScoped<CommandStreamState>();
+
 await builder.Build().RunAsync();
