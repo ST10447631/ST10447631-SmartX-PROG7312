@@ -25,6 +25,15 @@ public class LiveDeviceRegistry : ILiveDeviceRegistry
     private readonly Lock _lock = new();
 
     private long _duplicatesSuppressed;
+    // When anything was last heard from each device, by the SERVER clock. Device
+    // timestamps come from the ESP32's own drifting clock, so they are not trusted for this.
+    private readonly Dictionary<string, DateTime> _lastHeard = new();
+
+    // Unique disconnected nodes, keys like "ESP32-014:DISCONNECTED". Separate from
+    // _activeErrors so everything that treats that set as "critical errors" stays correct.
+    private readonly HashSet<string> _disconnected = new();
+
+    private long _duplicateDisconnectsSuppressed;
 
     public bool Apply(PipelineItem item)
     {
@@ -47,6 +56,8 @@ public class LiveDeviceRegistry : ILiveDeviceRegistry
             if (timeline.Count > MaxTimelinePoints)
                 timeline.Remove(timeline.Keys.First());
 
+
+            MarkAlive(item.DeviceMac);
             // Stale reading (older than live state): history only, no live update.
             _devices.TryGetValue(item.DeviceMac, out var existing);
             if (existing is not null && item.Timestamp < existing.LastSeen)
@@ -100,6 +111,57 @@ public class LiveDeviceRegistry : ILiveDeviceRegistry
             return _activeErrors.ToList();
     }
 
+    public bool Heartbeat(string deviceMac)
+    {
+        lock (_lock)
+        {
+            if (!_devices.ContainsKey(deviceMac)) return false;
+            MarkAlive(deviceMac);
+            return true;
+        }
+    }
+
+    public IReadOnlyList<string> SweepSilentDevices(DateTime utcNow, TimeSpan timeout)
+    {
+        lock (_lock)
+        {
+            var newlyDisconnected = new List<string>();
+
+            // ToList: we replace dictionary values below, which is not allowed mid-enumeration.
+            foreach (var device in _devices.Values.ToList())
+            {
+                if (!_lastHeard.TryGetValue(device.DeviceMac, out var heard) || utcNow - heard <= timeout)
+                    continue;
+
+                // Add() is false when the node is already known to be down: no second alert.
+                if (_disconnected.Add($"{device.DeviceMac}:DISCONNECTED"))
+                {
+                    _devices[device.DeviceMac] = device with { IsConnected = false };
+                    newlyDisconnected.Add(device.DeviceMac);
+                }
+                else
+                {
+                    _duplicateDisconnectsSuppressed++;
+                }
+            }
+            return newlyDisconnected;
+        }
+    }
+
+    public IReadOnlyCollection<string> GetDisconnectedDevices()
+    {
+        lock (_lock)
+            return _disconnected.ToList();
+    }
+
+    // Caller must hold _lock. Any reading or heartbeat brings a disconnected node back.
+    private void MarkAlive(string mac)
+    {
+        _lastHeard[mac] = DateTime.UtcNow;
+        if (_disconnected.Remove($"{mac}:DISCONNECTED") && _devices.TryGetValue(mac, out var device))
+            _devices[mac] = device with { IsConnected = true };
+    }
+
     public RegistryStatsDto GetStats()
     {
         lock (_lock)
@@ -108,7 +170,9 @@ public class LiveDeviceRegistry : ILiveDeviceRegistry
                 _devices.Count,
                 _activeErrors.Count,
                 _duplicatesSuppressed,
-                _timelines.Values.Sum(t => t.Count));
+                _timelines.Values.Sum(t => t.Count),
+                _disconnected.Count,
+                _duplicateDisconnectsSuppressed);
         }
     }
 }
