@@ -24,6 +24,9 @@ namespace SmartX.Client.Services
             return response.IsSuccessStatusCode ? (true, null) : (false, await response.Content.ReadAsStringAsync());
         }
 
+        // Builds the download link from the HttpClient base address, so it works wherever the API is hosted.
+        public string GetFileUrl(string deviceMac, string fileName) =>
+            new Uri(http.BaseAddress!, $"api/sensors/{Uri.EscapeDataString(deviceMac)}/files/{Uri.EscapeDataString(fileName)}").ToString();
         public async Task<TelemetryIngestResult?> IngestMoistureAsync(MoistureBatchRequest request) =>
             await (await http.PostAsJsonAsync("api/telemetry/moisture", request)).Content.ReadFromJsonAsync<TelemetryIngestResult>();
 

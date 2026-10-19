@@ -20,7 +20,6 @@ namespace SmartX.Infrastructure.Seeding
             var subZoneB = new SensorNode { DeviceMac = "SUBZONE-B", ZoneId = "Sub-Zone B", Category = SensorCategory.Environmental, ParentZone = zone1 };
             sensors.RegisterZone(subZoneB);
 
-            var random = new Random(42); // demo data
             for (int i = 1; i <= 15; i++)
             {
                 sensors.Register(new SensorNode

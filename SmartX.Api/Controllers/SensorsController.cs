@@ -25,6 +25,11 @@ namespace SmartX.Api.Controllers
             {
                 return BadRequest(ex.Message);
             }
+            catch (ArgumentException ex)
+            {
+                // Bad MAC format, missing zone, or a zone set as its own parent.
+                return BadRequest(ex.Message);
+            }
         }
 
         [HttpPost("{deviceMac}/files")]
@@ -48,7 +53,17 @@ namespace SmartX.Api.Controllers
         [HttpGet("{deviceMac}/files/{fileName}")]
         public IActionResult DownloadFile(string deviceMac, string fileName, [FromServices] IFileStorageService fileStorage)
         {
-            string path = fileStorage.GetFilePath(deviceMac, fileName);
+            string path;
+            try
+            {
+                path = fileStorage.GetFilePath(deviceMac, fileName);
+            }
+            catch (ArgumentException)
+            {
+                // The storage service refused a path that escapes the upload folder.
+                return BadRequest("Invalid file name.");
+            }
+
             if (!System.IO.File.Exists(path))
                 return NotFound();
 

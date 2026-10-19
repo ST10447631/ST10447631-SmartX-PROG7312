@@ -78,7 +78,8 @@
     }
     else
     {
-        <table class="table">
+        <div class="table-responsive">
+            <table class="table">
             <thead>
                 <tr>
                     <th>MAC Address</th>
@@ -99,14 +100,15 @@
                         <td>
                             @foreach (var fileName in sensor.AttachedFiles)
                             {
-                                <a href="http://localhost:5250/api/sensors/@sensor.DeviceMac/files/@fileName" target="_blank">@fileName</a>
+                                <a href="@Api.GetFileUrl(sensor.DeviceMac, fileName)" target="_blank">@fileName</a>
                                 <text> </text>
                             }
                         </td>
                     </tr>
                 }
             </tbody>
-        </table>
+            </table>
+        </div>
     }
 </div>
 
@@ -165,15 +167,34 @@
 
     private async Task HandleRegister()
     {
-        var (success, sensor, error) = await Api.RegisterSensorAsync(_registration);
-        _registerMessage = success
-            ? $"Sensor {sensor!.DeviceMac} registered successfully."
-            : $"Registration failed: {error}";
+        string mac = (_registration.DeviceMac ?? "").Trim();
 
-        if (success)
+        // Same rule the API enforces, checked here first so the user gets an instant message.
+        if (mac.Length is < 3 or > 32 || !mac.All(c => char.IsAsciiLetterOrDigit(c) || c is ':' or '-'))
         {
-            _registration = new();
-            await RefreshSensors();
+            _registerMessage = "Registration failed: MAC must be 3 to 32 characters, using letters, digits, colons or hyphens only.";
+            return;
+        }
+        _registration.DeviceMac = mac;
+
+        try
+        {
+            var (success, sensor, error) = await Api.RegisterSensorAsync(_registration);
+            _registerMessage = success
+                ? $"Sensor {sensor!.DeviceMac} registered successfully."
+                : $"Registration failed: {error}";
+
+            if (success)
+            {
+                _registration = new();
+                await RefreshSensors();
+            }
+        }
+        catch (Exception)
+        {
+            // Broad on purpose: with the API down this would otherwise throw out of the event handler.
+            State.ConnectionLost = true;
+            _registerMessage = "Registration failed: could not reach the API.";
         }
     }
 
@@ -190,14 +211,22 @@
             return;
         }
 
-        using var content = new MultipartFormDataContent();
-        var stream = _selectedFile.OpenReadStream(maxAllowedSize: 20_000_000);
-        content.Add(new StreamContent(stream), "file", _selectedFile.Name);
+        try
+        {
+            using var content = new MultipartFormDataContent();
+            var stream = _selectedFile.OpenReadStream(maxAllowedSize: 20_000_000);
+            content.Add(new StreamContent(stream), "file", _selectedFile.Name);
 
-        var (success, error) = await Api.AttachFileAsync(_uploadTargetMac, content);
-        _uploadMessage = success ? "File attached successfully." : $"Upload failed: {error}";
+            var (success, error) = await Api.AttachFileAsync(_uploadTargetMac, content);
+            _uploadMessage = success ? "File attached successfully." : $"Upload failed: {error}";
 
-        if (success)
-            await RefreshSensors();
+            if (success)
+                await RefreshSensors();
+        }
+        catch (Exception)
+        {
+            // Covers the API being down and a file over the 20 MB read limit.
+            _uploadMessage = "Upload failed: could not reach the API, or the file is larger than 20 MB.";
+        }
     }
 }

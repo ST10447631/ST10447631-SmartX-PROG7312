@@ -369,6 +369,17 @@ body {
         outline-offset: -2px;
     }
 
+
+    .device-table tbody tr.row-disconnected > td {
+        background-color: #eceff1;
+        color: #6b7680;
+    }
+
+.severity-disconnected {
+    color: #6b7680;
+    font-weight: 600;
+}
+
 .actuator-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
