@@ -51,7 +51,17 @@ public class PredictionEngine : IPredictionEngine
             foreach (var mac in activeMacs)
             {
                 if (_transitions.TryGetValue(AlertKey(mac), out var next))
+                {
                     results.AddRange(Rank(next, "Proactive", $"{mac} is in a critical state", 3));
+                }
+                else
+                {
+                    // No learned history for this device yet. Still point the operator at it,
+                    // with low confidence, so an active error never gives an empty list.
+                    results.Add(new SuggestionDto(
+                        "Proactive", Describe($"search:{mac}"),
+                        $"{mac} is in a critical state (no history yet)", 0.1, $"search:{mac}"));
+                }
             }
 
             // Pattern: based on the user's most recent action.
