@@ -38,9 +38,10 @@
     public record TimelinePoint(DateTime Timestamp, double Value);
 
     public record PipelineDepth(int NormalQueueDepth, int PriorityQueueDepth, long TotalEnqueued, long CriticalBypassCount);
-    public record RegistryStats(int DeviceCount, int ActiveErrorCount, long DuplicateErrorsSuppressed, int TimelinePointCount);
+    public record RegistryStats(int DeviceCount, int ActiveErrorCount, long DuplicateErrorsSuppressed, int TimelinePointCount,
+        int DisconnectedCount, long DuplicateDisconnectsSuppressed);
     public record Structures(PipelineDepth Pipeline, RegistryStats Registry, CommandStats Commands,
-        PredictionStats Prediction, List<string> ActiveErrors);
+        PredictionStats Prediction, List<string> ActiveErrors, List<string> DisconnectedNodes);
 
     public record ApiError(string Message);
 }

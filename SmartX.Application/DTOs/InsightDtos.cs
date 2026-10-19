@@ -14,6 +14,7 @@ public sealed record PredictionStatsDto(int TrackedStates, int TransitionsLearne
 public sealed record DeviceSearchRequestDto(
     string? Term, SensorCategory? Category, bool ActiveErrorsOnly, bool RecordSearch = false);
 
+
 public sealed record DeviceSummaryDto(
     string DeviceMac,
     SensorCategory Category,
@@ -32,4 +33,5 @@ public sealed record StructuresDto(
     RegistryStatsDto Registry,
     CommandStatsDto Commands,
     PredictionStatsDto Prediction,
-    IReadOnlyCollection<string> ActiveErrors);
+    IReadOnlyCollection<string> ActiveErrors,
+    IReadOnlyCollection<string> DisconnectedNodes);

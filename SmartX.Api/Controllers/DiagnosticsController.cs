@@ -30,6 +30,6 @@ public class DiagnosticsController : ControllerBase
             _registry.GetStats(),
             _commands.GetStats(),
             _prediction.GetStats(),
-            _registry.GetActiveErrors())),
-            _registry.GetDisconnectedDevices();
+            _registry.GetActiveErrors(),
+            _registry.GetDisconnectedDevices()));
 }

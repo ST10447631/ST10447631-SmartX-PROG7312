@@ -54,7 +54,11 @@ namespace SmartX.Client.Services
             await http.GetFromJsonAsync<Dictionary<string, ActuatorState>>("api/commands/states") ?? [];
 
         public async Task<List<Suggestion>> GetSuggestionsAsync() =>
-            await http.GetFromJsonAsync<List<Suggestion>>("api/insights/suggestions") ?? [];
+            await http.GetFromJsonAsync<List<Suggestion>>("api/insights/suggestions?max=8") ?? [];
+
+        // Same call a device makes as a keep-alive. 204 on success, 404 if the MAC is unknown.
+        public async Task<bool> SendHeartbeatAsync(string deviceMac) =>
+            (await http.PostAsync($"api/devices/{Uri.EscapeDataString(deviceMac)}/heartbeat", null)).IsSuccessStatusCode;
 
         // Unlike the command calls, a failed search is a real error, so EnsureSuccessStatusCode throws.
         public async Task<List<DeviceSummary>> SearchDevicesAsync(DeviceSearchRequest request)

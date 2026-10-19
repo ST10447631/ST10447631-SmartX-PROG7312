@@ -6,4 +6,6 @@ public sealed record RegistryStatsDto(
     int DeviceCount,
     int ActiveErrorCount,
     long DuplicateErrorsSuppressed,
-    int TimelinePointCount);
+    int TimelinePointCount,
+    int DisconnectedCount,
+    long DuplicateDisconnectsSuppressed);

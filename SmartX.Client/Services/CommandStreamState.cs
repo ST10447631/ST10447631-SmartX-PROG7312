@@ -47,6 +47,12 @@ public sealed class CommandStreamState(SmartXApiClient api) : IDisposable
     // Errors already announced. An entry leaves when the error resolves, so a re-armed error alerts again.
     private readonly HashSet<string> _announcedErrors = [];
 
+    // Same idea for nodes that stopped reporting: announced once, forgotten when they reconnect.
+    private readonly HashSet<string> _announcedDisconnects = [];
+
+    // The device the demo keeps silent on the API side.
+    private const string SilentDemoDevice = "ESP32-014";
+
     // Idempotent: calling it again after returning to the page does nothing.
     public void StartPolling()
     {
@@ -133,6 +139,16 @@ public sealed class CommandStreamState(SmartXApiClient api) : IDisposable
         });
 
 
+    // Demo: a heartbeat from the silent device. It reconnects, then times out again about 20 s later.
+    public Task ReconnectSilentDeviceAsync() =>
+        RunAsync(async () =>
+        {
+            bool ok = await api.SendHeartbeatAsync(SilentDemoDevice);
+            SetMessage(ok ? $"Heartbeat sent to {SilentDemoDevice}." : $"{SilentDemoDevice} is not registered.", !ok);
+            await RefreshCoreAsync(recordSearch: false);
+        });
+
+
 
     public void DismissProactiveAlert()
     {
@@ -146,20 +162,28 @@ public sealed class CommandStreamState(SmartXApiClient api) : IDisposable
         Changed?.Invoke();
     }
 
-    // Raises the banner for any active error not announced yet. HashSet.Add returns false for a
-    // known error, so only new ones pass the filter. IntersectWith then forgets resolved errors.
+    // Raises the banner for any active error or disconnect not announced yet. HashSet.Add returns
+    // false for a known entry, so only new ones pass. IntersectWith then forgets resolved ones.
     private void DetectNewErrors()
     {
-        List<string> current = Structures?.ActiveErrors ?? [];
+        List<string> errors = Structures?.ActiveErrors ?? [];
+        List<string> down = Structures?.DisconnectedNodes ?? [];
 
-        List<string> fresh = current.Where(e => _announcedErrors.Add(e)).ToList();
-        _announcedErrors.IntersectWith(current);
+        List<string> freshErrors = errors.Where(e => _announcedErrors.Add(e)).ToList();
+        _announcedErrors.IntersectWith(errors);
 
-        if (fresh.Count > 0)
-        {
-            string devices = string.Join(", ", fresh.Select(e => e.Split(':')[0]));
-            ProactiveAlert = $"New critical error on {devices}. The device is highlighted in the table below.";
-        }
+        List<string> freshDown = down.Where(e => _announcedDisconnects.Add(e)).ToList();
+        _announcedDisconnects.IntersectWith(down);
+
+        // One banner for both kinds, so a disconnect never overwrites a critical alert.
+        var parts = new List<string>();
+        if (freshErrors.Count > 0)
+            parts.Add($"New critical error on {string.Join(", ", freshErrors.Select(e => e.Split(':')[0]))}.");
+        if (freshDown.Count > 0)
+            parts.Add($"{string.Join(", ", freshDown.Select(e => e.Split(':')[0]))} stopped reporting and is disconnected.");
+
+        if (parts.Count > 0)
+            ProactiveAlert = string.Join(" ", parts) + " Affected devices are highlighted in the table below.";
     }
 
     private async Task RefreshCoreAsync(bool recordSearch)
