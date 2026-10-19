@@ -167,23 +167,24 @@ variables, for example `DemoSeed__KeepAlive=false`.
 
 ## API endpoints
 
-| Method  | Routte | Purpose |
-| GET | `/api/sensors` | Lists all the registered sensors |
-| POST | `/api/sensors` | Register a senso|
-| POST | `/api/sensors/{mac}/files` | Attach a config file/photo/log to a sensor |
-| POST | `/api/telemetry/moisture` | Ingest a baatch of moisture readings (float[]) |
-| POST | `/api/telemetry/power` | entering wattage reasons (int[]) |
-| POST | `/api/telemetry/valve` | entering batch of valve states (bool[]) |
-| GET | `/api/alarms/flood-status` | Current rollling allert window / flood state |
-| POST | `/api/commands` | Send a manual overrride (pump / relay On or Off) |
+| Method | Route | Purpose |
+|---|---|---|
+| GET | `/api/sensors` | Lists all registered sensors |
+| POST | `/api/sensors` | Register a sensor |
+| POST | `/api/sensors/{mac}/files` | Attach a config file, photo or log to a sensor |
+| POST | `/api/telemetry/moisture` | Ingest a batch of moissture reradings (float[]) |
+| POST | `/api/telemetry/power` | Ingest a batch of wattwage readings (int[]) |
+| POST | `/api/telemetry/valve` | Ingest a batch of valve states (bool[]) |
+| GET | `/api/alarms/flood-status` | Current rolling alert window and floood state |
+| POST | `/api/commands` | Send a manual override (pump or relay On/Off) |
 | POST | `/api/commands/undo` | Undo the last command |
-| GET | `/api/commands/history` | Command history, newest first |
+| GET | `/api/commands/history` | Command histsory, newest first |
 | GET | `/api/commands/states` | Current state of every actuator |
-| GET | `/api/insights/suggestions` | Suggested Actioons from the prediiction engine |
-| POST | `/api/insights/search` | Search / filter devices |
-| GET | `/api/devices/{mac}/timeline` | Sortred reading history for one device |
-| POST | `/api/devices/{mac}/heartbeat` | Deveice "I am alive" signal (204, or 404 for an unknown MAC) |
-| GET | `/api/diagnostics/structures` | Livve counters for every data structure |
+| GET | `/api/insights/suggestions` | Suggested Actions from the prediction engine |
+| POST | `/api/insights/search` | Search and filter devices |
+| GET | `/api/devices/{mac}/timeline` | Sorted reading history for onee device |
+| POST | `/api/devices/{mac}/heartbeat` | Device "I am alive" signal (204, or 404 for an unknown MAC) |
+| GET | `/api/diagnostics/structures` | Live counters for every daata structure |
 
 ## Key C# concepts demonstrated
 
