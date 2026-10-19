@@ -119,7 +119,7 @@ else
                                 <td>@d.DeviceMac</td>
                                 <td>@CategoryLabel(d.Category)</td>
                                 <td>@FormatValue(d)</td>
-                                <td><span class="@SeverityClass(d.LastSeverity)">@StatusText(d)</span></td>
+                                <td><span class="@StatusClass(d)">@StatusText(d)</span></td>
                                 <td>@d.LastSeen.ToLocalTime().ToString("HH:mm:ss")</td>
                                 <td class="text-end">@d.ReadingCount</td>
                             </tr>
@@ -171,7 +171,7 @@ else
 
     <div class="smartx-panel">
         <h3>Command History</h3>
-        <p class="panel-note">Newest first. Undo reverts the top entry.</p>
+        <p class="panel-note">Proactive items come from devices with an active error or that stopped reporting. Pattern items come from learned search and command history.</p>
         @if (State.History.Count == 0)
         {
             <p class="empty-state">No commands issued yet.</p>
@@ -238,11 +238,13 @@ else
         <h3>Demo Controls</h3>
         <p>
             Sends real telemetry to the API for ESP32-003, an environmental sensor. Send the critical batch twice to see
-            the HashSet suppress the duplicate, then send the recovery batch to clear the error.
+            the HashSet suppress the duplicate, then send the recovery batch to clear the error. ESP32-014 is the demo's
+            silent device: it shows as Disconnected about 20 seconds after the API starts. A heartbeat reconnects it.
         </p>
         <div class="test-buttons">
             <button class="btn btn-outline-danger" @onclick="State.FireCriticalSpikeAsync">Send Critical Moisture</button>
             <button class="btn btn-outline-success" @onclick="State.FireRecoveryAsync">Send Recovery Moisture</button>
+            <button class="btn btn-outline-secondary" @onclick="State.ReconnectSilentDeviceAsync">Send Heartbeat to ESP32-014</button>
         </div>
     </div>
 }
@@ -298,12 +300,6 @@ else
     private static string ConfidenceText(double c) =>
         c <= 1.0 ? c.ToString("P0") : $"{c:0}%";
 
-    private string RowClass(DeviceSummary d)
-    {
-        string css = d.HasActiveError ? "row-error" : "";
-        if (d.DeviceMac == State.SelectedDevice) css += " row-selected";
-        return css;
-    }
 
     private static string SeverityClass(AlertSeverity severity) => severity switch
     {
@@ -312,13 +308,29 @@ else
         _ => "severity-info"
     };
 
-    private static string StatusText(DeviceSummary d) =>
-        d.HasActiveError ? "Active error" : d.LastSeverity switch
+    private string RowClass(DeviceSummary d)
+    {
+        // An active error stays red even if the device is also silent.
+        string css = d.HasActiveError ? "row-error" : !d.IsConnected ? "row-disconnected" : "";
+        if (d.DeviceMac == State.SelectedDevice) css += " row-selected";
+        return css;
+    }
+
+    private static string StatusText(DeviceSummary d)
+    {
+        if (!d.IsConnected) return d.HasActiveError ? "Active error, disconnected" : "Disconnected";
+        if (d.HasActiveError) return "Active error";
+        return d.LastSeverity switch
         {
             AlertSeverity.Critical => "Critical",
             AlertSeverity.Warning => "Warning",
             _ => "Normal"
         };
+    }
+
+    private static string StatusClass(DeviceSummary d) =>
+        !d.IsConnected && !d.HasActiveError ? "severity-disconnected" : SeverityClass(d.LastSeverity);
+
 
     private static string CategoryLabel(SensorCategory category) => category switch
     {
@@ -374,6 +386,8 @@ else
         yield return ("SortedDictionary timeline points", s.Registry.TimelinePointCount.ToString());
         yield return ("HashSet active errors", s.Registry.ActiveErrorCount.ToString());
         yield return ("Duplicate errors suppressed", s.Registry.DuplicateErrorsSuppressed.ToString());
+        yield return ("HashSet disconnected nodes", s.Registry.DisconnectedCount.ToString());
+        yield return ("Duplicate disconnects suppressed", s.Registry.DuplicateDisconnectsSuppressed.ToString());
         yield return ("Stack<T> undo depth", s.Commands.UndoStackDepth.ToString());
         yield return ("Commands issued", s.Commands.TotalIssued.ToString());
         yield return ("Prediction states tracked", s.Prediction.TrackedStates.ToString());
