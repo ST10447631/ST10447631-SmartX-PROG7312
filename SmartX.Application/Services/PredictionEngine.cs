@@ -50,18 +50,15 @@ public class PredictionEngine : IPredictionEngine
             // Proactive: a device is critical right now, so offer what users did last time that happened.
             foreach (var mac in activeMacs)
             {
+                // The device that is actually failing is always offered first. Confidence is 1.0
+                // because the fault is a current fact, not a learned guess.
+                results.Add(new SuggestionDto(
+                    "Proactive", Describe($"search:{mac}"),
+                    $"{mac} is in a critical state", 1.0, $"search:{mac}"));
+
+                // Then whatever operators did last time this device failed, if we have history.
                 if (_transitions.TryGetValue(AlertKey(mac), out var next))
-                {
                     results.AddRange(Rank(next, "Proactive", $"{mac} is in a critical state", 3));
-                }
-                else
-                {
-                    // No learned history for this device yet. Still point the operator at it,
-                    // with low confidence, so an active error never gives an empty list.
-                    results.Add(new SuggestionDto(
-                        "Proactive", Describe($"search:{mac}"),
-                        $"{mac} is in a critical state (no history yet)", 0.1, $"search:{mac}"));
-                }
             }
 
             // Pattern: based on the user's most recent action.
@@ -91,20 +88,17 @@ public class PredictionEngine : IPredictionEngine
     {
         lock (_lock)
         {
-            // Critical moisture on ESP32-002: users look at the pump (008), then switch it on.
-            Bump(AlertKey("ESP32-002"), "search:ESP32-008", 6);
-            Bump(AlertKey("ESP32-002"), "command:ESP32-008:On", 4);
-            Bump(AlertKey("ESP32-002"), "search:ESP32-009", 1);
+            // Critical moisture on ESP32-009: operators start the irrigation pump (011), which starts Off.
+            Bump(AlertKey("ESP32-009"), "command:ESP32-011:On", 5);
+            Bump(AlertKey("ESP32-009"), "search:ESP32-011", 2);
 
-            // Critical power on ESP32-003: users shed load by switching the relay (011) off.
-            Bump(AlertKey("ESP32-003"), "command:ESP32-011:Off", 5);
-            Bump(AlertKey("ESP32-003"), "search:ESP32-011", 2);
+            // Critical power on ESP32-007: operators shed load by switching the pump (008) off.
+            // 008 ends On in the seeded state, so this command is valid on a fresh start.
+            Bump(AlertKey("ESP32-007"), "command:ESP32-008:Off", 5);
+            Bump(AlertKey("ESP32-007"), "search:ESP32-008", 2);
 
-            // Everyday sequences so Pattern suggestions work without any alert.
-            Bump("search:ESP32-008", "command:ESP32-008:On", 7);
-            Bump("search:ESP32-008", "search:ESP32-002", 1);
-            Bump("command:ESP32-008:On", "search:ESP32-002", 3);
-            Bump("search:ESP32-002", "search:ESP32-008", 5);
+            // Everyday sequence so Pattern suggestions work without any alert.
+            Bump("search:ESP32-011", "command:ESP32-011:On", 4);
         }
     }
 
