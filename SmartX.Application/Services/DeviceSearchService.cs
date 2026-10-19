@@ -20,7 +20,8 @@ public class DeviceSearchService : IDeviceSearchService
 
         // Recorded even when nothing matches: the intent is the signal, not the result.
         if (request.RecordSearch && !string.IsNullOrEmpty(term))
-            _prediction.RecordEvent($"search:{term}");
+            // One casing, so "esp32-009" and "ESP32-009" are the same learned event.
+            _prediction.RecordEvent($"search:{term.ToUpperInvariant()}");
 
         // HashSet copy so the per-device "has active error" check is O(1).
         var activeErrors = _registry.GetActiveErrors().ToHashSet();
