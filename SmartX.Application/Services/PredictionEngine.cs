@@ -43,6 +43,9 @@ public class PredictionEngine : IPredictionEngine
     {
         var activeMacs = ActiveErrorMacs();
 
+        // Read before taking our own lock, same rule as the active errors.
+        var silentMacs = DisconnectedMacs();
+
         lock (_lock)
         {
             var results = new List<SuggestionDto>();
@@ -62,6 +65,12 @@ public class PredictionEngine : IPredictionEngine
                     // operator does not read it as the faulty device itself.
                     results.AddRange(Rank(next, "Proactive", $"Operators did this last time {mac} went critical", 3));
             }
+
+            // A node that stopped reporting is a fault too: surface it before the user searches.
+            foreach (var mac in silentMacs)
+                results.Add(new SuggestionDto(
+                    "Proactive", Describe($"search:{mac}"),
+                    $"{mac} has stopped reporting", 1.0, $"search:{mac}"));
 
             // Pattern: based on the user's most recent action.
             if (_lastEvent is not null && _transitions.TryGetValue(_lastEvent, out var following))
@@ -129,6 +138,11 @@ public class PredictionEngine : IPredictionEngine
     // Registry keys look like "{mac}:CRITICAL"; split on the LAST colon to be safe.
     private List<string> ActiveErrorMacs() =>
         _registry.GetActiveErrors().Select(k => k[..k.LastIndexOf(':')]).ToList();
+
+
+    // Registry keys look like "{mac}:DISCONNECTED".
+    private List<string> DisconnectedMacs() =>
+        _registry.GetDisconnectedDevices().Select(k => k[..k.LastIndexOf(':')]).ToList();
 
     private static string AlertKey(string mac) => $"alert:{mac}";
 
