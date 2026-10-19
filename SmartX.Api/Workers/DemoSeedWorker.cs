@@ -21,6 +21,10 @@ public class DemoSeedWorker(
     private const int ReadingsPerBatch = 2;
     private const int BaselineReadingsPerDevice = Rounds * ReadingsPerBatch;
 
+    // The one device that deliberately stops reporting, so the Disconnected state can be demoed.
+    private const string SilentDevice = "ESP32-014";
+    private static readonly TimeSpan KeepAliveInterval = TimeSpan.FromSeconds(5);
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         // Switch off with "DemoSeed": { "Enabled": false } or env DemoSeed__Enabled=false.
@@ -33,6 +37,7 @@ public class DemoSeedWorker(
         try
         {
             await RunAsync(stoppingToken);
+            await KeepAliveAsync(stoppingToken);
         }
         catch (OperationCanceledException)
         {
@@ -84,6 +89,8 @@ public class DemoSeedWorker(
             await Task.Delay(100, ct);
         }
 
+
+
         // The pipeline is asynchronous. Wait until the registry has applied
         // phase 1, otherwise the phase 3 anomalies could be processed before
         // (and then cleared by) the baseline readings.
@@ -107,6 +114,25 @@ public class DemoSeedWorker(
         logger.LogInformation(
             "Demo seed complete: {Devices} devices, {Errors} active errors",
             registry.GetAllDevices().Count, registry.GetActiveErrors().Count);
+    }
+
+    // After seeding, every device except SilentDevice keeps sending heartbeats. Without this
+    // the whole table would time out. The same registry method backs POST api/devices/{mac}/heartbeat.
+    // Switch off with "DemoSeed": { "KeepAlive": false } when the simulator provides the traffic.
+    private async Task KeepAliveAsync(CancellationToken ct)
+    {
+        if (!config.GetValue<bool>("DemoSeed:KeepAlive", true)) return;
+
+        using var timer = new PeriodicTimer(KeepAliveInterval);
+        while (await timer.WaitForNextTickAsync(ct))
+        {
+            for (int i = 1; i <= DeviceCount; i++)
+            {
+                string mac = Mac(i);
+                if (mac != SilentDevice)
+                    registry.Heartbeat(mac);
+            }
+        }
     }
 
     private static string Mac(int i) => $"ESP32-{i:D3}";
