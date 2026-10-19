@@ -58,7 +58,9 @@ public class PredictionEngine : IPredictionEngine
 
                 // Then whatever operators did last time this device failed, if we have history.
                 if (_transitions.TryGetValue(AlertKey(mac), out var next))
-                    results.AddRange(Rank(next, "Proactive", $"{mac} is in a critical state", 3));
+                    // Reason names the failing device and says this is a related action, so the
+                    // operator does not read it as the faulty device itself.
+                    results.AddRange(Rank(next, "Proactive", $"Operators did this last time {mac} went critical", 3));
             }
 
             // Pattern: based on the user's most recent action.
