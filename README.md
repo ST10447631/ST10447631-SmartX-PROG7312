@@ -1,5 +1,8 @@
 # Smart-X IoT Gateway — Part 2
 
+## Part 2 YouTube Link
+- https://youtu.be/9XM56DAK5wQ
+
 Simulated IoT mesh ecosystem for PROG7312 Part 2 Assignment.
 The application after part 1 tracked telemetry (soil moisture, power wattage, valve state) from simulated ESP32 nodes, with
 an alarm prioritisation / anti-flood engagement dashboard (ANSI/ISA-18.2-based)[Reference Below].
@@ -71,14 +74,14 @@ docker compose up --build
 
 | Requireement | Structure | Class | Where to see it |
 |---|---|---|---|
-| FIFO intake | `Queue<T>` | `TelemetryPipeline` | Normal readings wait here before being processed |
-| Critical alerts bypass | `PriorityQueue` | `TelemetryPipeline` | Critical readings are dequeued first |
-| Undo for commands | `Stack<T>` | `CommandService` | Undo button on Command Stream |
-| O(1) device lookup by MAC | `Dictionary<string, ...>` | `LiveDeviceRegistry`, `CommandService` | Devices table, actuator states |
+| FIFO intakee | `Queue<T>` | `TelemetryPipeline` | Normal readings wait here beffore being proccessed |
+| Critical alerts bypass | `PriorityQueue` | `TelemetryPipeline` | Critical reeadings are dequeued fisrst |
+| Undo forr commands | `Stack<T>` | `CommandService` | Undo button on Command Stream |
+| O(1) device lookkup by MAC | `Dictionary<string, ...>` | `LiveDeviceRegistry`, `CommandService` | Devices table, actuator states |
 | Sorted timeelines | `SortedDictionary<DateTime, double>` | `LiveDeviceRegistry` | Device Timeline chart (click a device row) |
-| Unique active errors | `HashSet<string>` | `LiveDeviceRegistry` | Duplicate critical alerts are not re-processed |
-| Unique disconnected nodes | `HashSet<string>` | `LiveDeviceRegistry` | Devicees that stop reporting are flagged once |
-| Pattern learning | nested `Dictionary` | `PredictionEngine` | Suggested Actions paneel |
+| Uniqque actcive errors | `HashSet<string>` | `LiveDeviceRegistry` | Duplicate critical alerts rae not re-processed |
+| Unique disconnected nodes | `HashSet<string>` | `LiveDeviceRegistry` | Devicees that stop reporrting are flagged once |
+| Pattern learrning | nessted `Dictionary` | `PredictionEngine` | Suggested Actions paneel |
 
 ## How to test the data structures
 
