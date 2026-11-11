@@ -32,6 +32,8 @@ builder.Services.AddScoped<ITelemetryService, TelemetryService>();
 
 // Singleton registry (shared live state) and the worker that fills it.
 builder.Services.AddSingleton<ILiveDeviceRegistry, LiveDeviceRegistry>();
+// Singleton: the per-device AVL trees are the long-term history and must persist.
+builder.Services.AddSingleton<IHistoryStore, HistoryStore>();
 builder.Services.AddHostedService<PipelineWorker>();
 
 builder.Services.AddSingleton<IReadingAnalysisService, ReadingAnalysisService>();
