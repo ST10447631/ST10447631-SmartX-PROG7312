@@ -5,7 +5,7 @@ using SmartX.Domain.Enums;
 
 namespace SmartX.Application.Services;
 
-public class LiveDeviceRegistry : ILiveDeviceRegistry
+public class LiveDeviceRegistry(IHistoryStore history) : ILiveDeviceRegistry
 {
     // Cap per device so a long-running demo cannot grow memory without limit.
     private const int MaxTimelinePoints = 500;
@@ -37,6 +37,10 @@ public class LiveDeviceRegistry : ILiveDeviceRegistry
 
     public bool Apply(PipelineItem item)
     {
+        // Every live reading also goes into the long-term AVL history. Done BEFORE taking the
+        // registry lock, so the registry lock and the history lock never nest.
+        history.Add(item);
+
         lock (_lock)
         {
             // History first: SortedDictionary orders by timestamp, so even a
