@@ -74,13 +74,26 @@ app.UseCors("BlazorClient");
 app.UseAuthorization();
 app.MapControllers();
 
-// Seed on startup 
+// Seed on startup
 using (var scope = app.Services.CreateScope())
 {
     var sensorRepo = scope.ServiceProvider.GetRequiredService<ISensorRepository>();
     DataSeeder.Seed(sensorRepo);
     // Seed learned history so Suggested Actions is populated from the first request.
     scope.ServiceProvider.GetRequiredService<IPredictionEngine>().SeedHistory();
+
+    // Long-term telemetry history for the AVL tree. Runs before the hosted services start,
+    // so it ends at startup time and the live readings land after it.
+    if (app.Configuration.GetValue<bool>("History:BackfillEnabled", true))
+    {
+        int written = HistoryBackfill.Run(
+            scope.ServiceProvider.GetRequiredService<IHistoryStore>(),
+            scope.ServiceProvider.GetRequiredService<IAlarmEvaluationService>(),
+            DateTime.UtcNow,
+            app.Configuration.GetValue<int>("History:BackfillDays", 7),
+            app.Configuration.GetValue<int>("History:BackfillIntervalMinutes", 1));
+        app.Logger.LogInformation("History backfill wrote {Count} readings", written);
+    }
 }
 
 app.Run();
