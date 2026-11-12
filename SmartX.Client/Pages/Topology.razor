@@ -1,0 +1,563 @@
+﻿@page "/topology"
+@using System.Globalization
+@using SmartX.Client.Models
+@using SmartX.Client.Services
+@inject TopologyState State
+@implements IDisposable
+
+<PageTitle>Network Topology</PageTitle>
+
+<h1>Network Topology and Mesh Routing</h1>
+<p>Live view of the sensor mesh, the cheapest routes to the gateway and the historical log of a selected sensor. Refreshes automatically every 3 seconds. Last updated: @LastUpdatedText</p>
+
+@if (State.ConnectionLost)
+{
+    <div class="cs-banner cs-banner-error" role="alert">
+        Connection to the API lost. Showing the last known data. Retrying every 3 seconds.
+    </div>
+}
+
+@if (State.LastMessage is not null)
+{
+    <div class="cs-banner @(State.LastMessageIsError ? "cs-banner-error" : "cs-banner-success")">
+        <span>@State.LastMessage</span>
+        <button class="btn btn-sm btn-outline-secondary" @onclick="State.DismissMessage">Dismiss</button>
+    </div>
+}
+
+@if (State.Topology is null)
+{
+    <div class="smartx-panel">
+        <p>@(State.ConnectionLost ? "Waiting for the API to respond..." : "Loading the mesh...")</p>
+    </div>
+}
+else
+{
+    var topology = State.Topology;
+    var summary = topology.Summary;
+    var byId = topology.Nodes.ToDictionary(n => n.Id);
+    var routeKeys = RouteLinkKeys();
+
+    <div class="smartx-panel">
+        <h3>Mesh Summary</h3>
+        <div class="status-grid">
+            <div><span class="status-label">Nodes up</span><span class="status-value">@summary.UpCount</span></div>
+            <div><span class="status-label">Nodes down</span><span class="status-value">@summary.DownCount</span></div>
+            <div><span class="status-label">Unreachable</span><span class="status-value">@summary.UnreachableCount</span></div>
+            <div><span class="status-label">Radio links</span><span class="status-value">@summary.LinkCount</span></div>
+            <div><span class="status-label">Current MST cost</span><span class="status-value">@summary.CurrentMstCost.ToString("0.00")</span></div>
+            <div><span class="status-label">Healthy MST cost</span><span class="status-value">@summary.HealthyMstCost.ToString("0.00")</span></div>
+            <div><span class="status-label">Extra cost from failures</span><span class="status-value">@((summary.CurrentMstCost - summary.HealthyMstCost).ToString("0.00"))</span></div>
+            <div><span class="status-label">Radio range</span><span class="status-value">@summary.RadioRangeMetres.ToString("0") m</span></div>
+        </div>
+        <p class="panel-note">
+            Link cost is distance squared divided by 100 (a simplified free-space model), so several short hops cost less than one long hop.
+            The gateway is not counted in the node totals.
+        </p>
+    </div>
+
+    <div class="smartx-panel">
+        <h3>Site Plan</h3>
+        <p class="panel-note">
+            Green links are the current minimum spanning tree, built with Prim's algorithm from the gateway. Grey links are other
+            radio links in range. Click a node to track its route and load its history.
+        </p>
+        <div class="topo-legend">
+            <span><i class="topo-swatch topo-swatch-gateway"></i>Gateway</span>
+            <span><i class="topo-swatch topo-swatch-up"></i>Up</span>
+            <span><i class="topo-swatch topo-swatch-down"></i>Down</span>
+            <span><i class="topo-swatch topo-swatch-unreachable"></i>Unreachable</span>
+            <span><i class="topo-swatch topo-swatch-error"></i>Active error</span>
+            <span><i class="topo-swatch topo-swatch-line topo-swatch-mst"></i>MST link</span>
+            <span><i class="topo-swatch topo-swatch-line topo-swatch-route"></i>Selected route</span>
+        </div>
+
+        <div class="topo-plan">
+            <svg viewBox="@ViewBox" class="topo-svg" role="img" aria-label="Site plan of the Smart-X mesh">
+                @foreach (var link in topology.Links.OrderBy(l => LinkRank(l, routeKeys)))
+                {
+                    if (!byId.TryGetValue(link.From, out var a) || !byId.TryGetValue(link.To, out var b))
+                    {
+                        continue;
+                    }
+                    <line class="@LinkClass(link, routeKeys)" x1="@N(a.X)" y1="@N(a.Y)" x2="@N(b.X)" y2="@N(b.Y)" />
+                }
+                @foreach (var node in topology.Nodes)
+                {
+                    var id = node.Id;
+                    <circle class="@NodeClass(node)" cx="@N(node.X)" cy="@N(node.Y)" r="@N(Radius(node))"
+                            @onclick="() => OnNodeClick(id)">
+                        <title>@NodeTitle(node)</title>
+                    </circle>
+                }
+            </svg>
+            @foreach (var node in topology.Nodes)
+            {
+                <span class="topo-label" style="left:@(Pct(node.X, MinX, PlanW))%;top:@(Pct(node.Y + Radius(node) + 0.8, MinY, PlanH))%">@ShortId(node.Id)</span>
+            }
+        </div>
+    </div>
+
+    <div class="smartx-panel">
+        <h3>Route Tracker</h3>
+        <p class="panel-note">Follows the next-hop table of the minimum spanning tree from a node to the gateway.</p>
+        <div class="filter-bar">
+            <input class="form-control" list="mesh-nodes" placeholder="Node MAC, for example ESP32-015" aria-label="Node MAC address"
+                   @bind="State.RouteInput" @bind:event="oninput" @onkeydown="OnRouteKeyDown" />
+            <datalist id="mesh-nodes">
+                @foreach (var node in topology.Nodes.Where(n => n.Id != TopologyState.GatewayId))
+                {
+                    <option value="@node.Id"></option>
+                }
+            </datalist>
+            <button class="btn btn-primary" @onclick="TrackRoute">Track route</button>
+            <button class="btn btn-outline-secondary" @onclick="State.ClearSelection">Clear</button>
+        </div>
+
+        @if (State.RouteError is not null)
+        {
+            <p class="topo-error">@State.RouteError</p>
+        }
+        else if (State.Route is null)
+        {
+            <p class="empty-state">Click a node on the site plan or type a MAC to see its route.</p>
+        }
+        else
+        {
+            var route = State.Route;
+            <p>
+                <strong>@route.DeviceMac</strong>: @route.State, subnet @route.Subnet.
+                @if (route.Path.Count > 0)
+                {
+                    <span>@route.HopCount hops, total cost @route.TotalCost.ToString("0.00").</span>
+                }
+            </p>
+            @if (route.Path.Count > 0)
+            {
+                <div class="topo-path">
+                    @for (int i = 0; i < route.Path.Count; i++)
+                    {
+                        <span class="topo-hop">@route.Path[i]</span>
+                        @if (i < route.Path.Count - 1)
+                        {
+                            <span class="topo-arrow" aria-hidden="true">&gt;</span>
+                        }
+                    }
+                </div>
+            }
+            @if (route.Message is not null)
+            {
+                <p class="panel-note">@route.Message</p>
+            }
+        }
+    </div>
+
+    <div class="smartx-panel">
+        <h3>Re-routes</h3>
+        @if (State.Reroutes is null)
+        {
+            <p class="empty-state">Waiting for re-route data.</p>
+        }
+        else
+        {
+            var reroutes = State.Reroutes;
+            <p class="panel-note">
+                Compares the healthy tree (every node up, cost @reroutes.HealthyCost.ToString("0.00")) with the current tree
+                (down nodes removed, cost @reroutes.CurrentCost.ToString("0.00")).
+            </p>
+            @if (reroutes.Reroutes.Count == 0)
+            {
+                <p class="empty-state">No re-routes. Every node uses its healthy path.</p>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-sm">
+                        <thead>
+                            <tr>
+                                <th>Node</th>
+                                <th>Status</th>
+                                <th>Old path</th>
+                                <th>New path</th>
+                                <th class="text-end">Old cost</th>
+                                <th class="text-end">New cost</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in reroutes.Reroutes)
+                            {
+                                <tr>
+                                    <td>@item.DeviceMac</td>
+                                    <td><span class="@(item.Status == "Unreachable" ? "severity-warning" : "severity-info")">@item.Status</span></td>
+                                    <td>@string.Join(" > ", item.OldPath)</td>
+                                    <td>@(item.NewPath.Count == 0 ? "none" : string.Join(" > ", item.NewPath))</td>
+                                    <td class="text-end">@item.OldCost.ToString("0.00")</td>
+                                    <td class="text-end">@(item.NewCost is null ? "n/a" : item.NewCost.Value.ToString("0.00"))</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+
+            @if (reroutes.DownNodes.Count > 0)
+            {
+                <h4>Down nodes and where to hop</h4>
+                <ul class="history-list">
+                    @foreach (var down in reroutes.DownNodes)
+                    {
+                        <li>
+                            <strong>@down.DeviceMac</strong>
+                            <span>Reachable neighbours that can take over: @(down.HopCandidates.Count == 0 ? "none" : string.Join(", ", down.HopCandidates))</span>
+                        </li>
+                    }
+                </ul>
+            }
+        }
+    </div>
+
+    <div class="smartx-panel">
+        <h3>Connected Devices (BFS)</h3>
+        <div class="filter-bar">
+            <select class="form-select" aria-label="Subnet filter" value="@State.SubnetFilter" @onchange="OnSubnetChanged">
+                <option value="">All subnets</option>
+                <option value="A">Subnet A (001 to 005)</option>
+                <option value="B">Subnet B (006 to 010)</option>
+                <option value="C">Subnet C (011 to 015)</option>
+            </select>
+        </div>
+        <p class="panel-note">
+            Breadth-first search from the gateway over the nodes that are up. Hops here are the fewest radio hops,
+            so they can differ from the hop count in the Route Tracker, which follows the cheapest tree.
+        </p>
+        @if (State.Connected is null)
+        {
+            <p class="empty-state">Waiting for connectivity data.</p>
+        }
+        else
+        {
+            var connected = State.Connected;
+            <div class="topo-columns">
+                <div>
+                    <h4>Connected (@connected.Connected.Count)</h4>
+                    @if (connected.Connected.Count == 0)
+                    {
+                        <p class="empty-state">None.</p>
+                    }
+                    else
+                    {
+                        <div class="table-responsive">
+                            <table class="table table-sm">
+                                <thead>
+                                    <tr><th>Node</th><th>Subnet</th><th class="text-end">Hops</th></tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var c in connected.Connected)
+                                    {
+                                        <tr><td>@c.DeviceMac</td><td>@c.Subnet</td><td class="text-end">@c.Hops</td></tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </div>
+                <div>
+                    <h4>Down (@connected.Down.Count)</h4>
+                    @if (connected.Down.Count == 0)
+                    {
+                        <p class="empty-state">None.</p>
+                    }
+                    else
+                    {
+                        <ul class="history-list">
+                            @foreach (var mac in connected.Down)
+                            {
+                                <li><span class="severity-disconnected">@mac</span></li>
+                            }
+                        </ul>
+                    }
+                </div>
+                <div>
+                    <h4>Unreachable (@connected.Unreachable.Count)</h4>
+                    @if (connected.Unreachable.Count == 0)
+                    {
+                        <p class="empty-state">None.</p>
+                    }
+                    else
+                    {
+                        <ul class="history-list">
+                            @foreach (var mac in connected.Unreachable)
+                            {
+                                <li><span class="severity-warning">@mac</span></li>
+                            }
+                        </ul>
+                    }
+                </div>
+            </div>
+        }
+    </div>
+
+    <div class="smartx-panel">
+        <h3>Historical Log</h3>
+        @if (State.SelectedMac is null)
+        {
+            <p class="empty-state">Select a node on the site plan, or type its MAC in the Route Tracker, to load its telemetry history.</p>
+        }
+        else
+        {
+            <p class="panel-note">
+                Selected sensor: <strong>@State.SelectedMac</strong>. Range queries run on the AVL tree that holds the long-term history,
+                with both ends of the range included.
+            </p>
+        }
+
+        <div class="topo-presets">
+            <button class="@(PresetClass("yesterday"))" @onclick='() => State.SetPresetAsync("yesterday")'>Yesterday 14:00-16:00</button>
+            <button class="@(PresetClass("hour"))" @onclick='() => State.SetPresetAsync("hour")'>Last hour</button>
+            <button class="@(PresetClass("day"))" @onclick='() => State.SetPresetAsync("day")'>Last 24 h</button>
+            <button class="@(PresetClass("week"))" @onclick='() => State.SetPresetAsync("week")'>Whole week</button>
+            <button class="@(PresetClass("custom"))" @onclick='() => State.SetPresetAsync("custom")'>Custom</button>
+        </div>
+
+        @if (State.HistoryPreset == "custom")
+        {
+            <div class="topo-custom">
+                <label>From (local time) <input type="datetime-local" class="form-control" @bind="State.CustomFrom" /></label>
+                <label>To (local time) <input type="datetime-local" class="form-control" @bind="State.CustomTo" /></label>
+                <button class="btn btn-primary" disabled="@(State.SelectedMac is null)" @onclick="State.LoadHistoryAsync">Run query</button>
+            </div>
+        }
+
+        <div class="form-check mb-3">
+            <input id="newestFirst" class="form-check-input" type="checkbox" checked="@State.NewestFirst" @onchange="OnNewestFirstChanged" />
+            <label class="form-check-label" for="newestFirst">Newest first</label>
+        </div>
+
+        @if (State.SelectedMac is null)
+        {
+            @* Nothing to show until a node is selected. *@
+        }
+        else if (State.HistoryLoading)
+        {
+            <p class="empty-state">Running the range query...</p>
+        }
+        else if (State.HistoryError is not null)
+        {
+            <p class="topo-error">@State.HistoryError</p>
+        }
+        else if (State.HistoryResult is null)
+        {
+            <p class="empty-state">Choose a range to load the log.</p>
+        }
+        else
+        {
+            var h = State.HistoryResult;
+            var pageItems = h.Items
+                .Skip(State.HistoryPage * TopologyState.HistoryPageSize)
+                .Take(TopologyState.HistoryPageSize);
+
+            <p class="panel-note">
+                @h.DeviceMac (@h.Category), @State.HistoryFromUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm") to
+                @State.HistoryToUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm") local time.
+            </p>
+            <div class="status-grid">
+                <div><span class="status-label">Readings in range</span><span class="status-value">@h.TotalInRange</span></div>
+                <div><span class="status-label">Minimum</span><span class="status-value">@FormatSummary(h.Category, h.Summary.Min)</span></div>
+                <div><span class="status-label">Maximum</span><span class="status-value">@FormatSummary(h.Category, h.Summary.Max)</span></div>
+                <div><span class="status-label">Average</span><span class="status-value">@FormatSummary(h.Category, h.Summary.Average)</span></div>
+            </div>
+            <p class="panel-note">
+                Scanned @h.QueryStats.NodesVisited of @h.QueryStats.EntriesInTree entries (AVL tree height @h.QueryStats.TreeHeight,
+                @h.QueryStats.ElapsedMicroseconds.ToString("0") microseconds).
+            </p>
+            @if (h.Truncated)
+            {
+                <p class="panel-note">The range holds more readings than the API returns at once, so only @h.Items.Count are listed. The summary still covers the whole range.</p>
+            }
+
+            @if (h.Items.Count == 0)
+            {
+                <p class="empty-state">No readings in this range.</p>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-sm">
+                        <thead>
+                            <tr><th>Time (local)</th><th>Value</th><th>Severity</th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var p in pageItems)
+                            {
+                                <tr>
+                                    <td>@p.Timestamp.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")</td>
+                                    <td>@FormatReading(h.Category, p.Value)</td>
+                                    <td><span class="@SeverityClass(p.Severity)">@p.Severity</span></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <div class="topo-pager">
+                    <button class="btn btn-sm btn-outline-secondary" disabled="@(State.HistoryPage == 0)" @onclick="State.PreviousHistoryPage">Previous</button>
+                    <span>Page @(State.HistoryPage + 1) of @State.HistoryPageCount (@State.HistoryRows rows loaded)</span>
+                    <button class="btn btn-sm btn-outline-secondary" disabled="@(State.HistoryPage >= State.HistoryPageCount - 1)" @onclick="State.NextHistoryPage">Next</button>
+                </div>
+            }
+        }
+    </div>
+
+    <div class="smartx-panel">
+        <h3>Demo Controls</h3>
+        <p>
+            Silence stops the keep-alive heartbeat for the selected node, so the API marks it Down about 20 to 25 seconds later and the
+            mesh re-routes. Unsilence brings it back within about 5 seconds. A heartbeat reconnects a silenced node for about 20 seconds.
+            These only work while the DemoSeed settings Enabled and KeepAlive are both true.
+        </p>
+        <p class="panel-note">
+            Selected: @(State.SelectedMac ?? "none"). Silenced now: @(State.Silenced.Count == 0 ? "none" : string.Join(", ", State.Silenced)).
+        </p>
+        <div class="test-buttons">
+            <button class="btn btn-outline-danger" disabled="@(State.SelectedMac is null)" @onclick="() => State.SetSilencedAsync(true)">Silence selected node</button>
+            <button class="btn btn-outline-success" disabled="@(State.SelectedMac is null)" @onclick="() => State.SetSilencedAsync(false)">Unsilence selected node</button>
+            <button class="btn btn-outline-secondary" disabled="@(State.SelectedMac is null)" @onclick="State.SendHeartbeatAsync">Send heartbeat to selected node</button>
+            <button class="btn btn-outline-secondary" disabled="@(State.Silenced.Count == 0)" @onclick="State.UnsilenceAllAsync">Unsilence all</button>
+        </div>
+    </div>
+}
+
+@code {
+    // The site plan spans about x 0 to 200 and y 0 to 130 metres. The padding leaves room for labels.
+    private const double MinX = -10;
+    private const double MinY = -10;
+    private const double PlanW = 220;
+    private const double PlanH = 145;
+    private static readonly string ViewBox = $"{N(MinX)} {N(MinY)} {N(PlanW)} {N(PlanH)}";
+
+    protected override void OnInitialized()
+    {
+        // Subscribe before starting, so the first poll's Changed event is not missed.
+        State.Changed += OnStateChanged;
+        State.StartPolling();
+    }
+
+    // Raised from the polling loop, so hop back onto the component's context.
+    private void OnStateChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private string LastUpdatedText => State.LastUpdated?.ToString("HH:mm:ss") ?? "not yet";
+
+    // InvariantCulture matters: en-ZA uses a comma decimal and would break SVG numbers.
+    private static string N(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+
+    // Position as a percentage of the viewBox, so the HTML labels line up with the SVG at any width.
+    private static string Pct(double value, double min, double size) =>
+        ((value - min) / size * 100).ToString("0.###", CultureInfo.InvariantCulture);
+
+    private static double Radius(MeshNodeItem n) => n.Id == TopologyState.GatewayId ? 5 : 3.6;
+
+    private static string ShortId(string id) => id.StartsWith("ESP32-") ? id[6..] : "GW";
+
+    private static string LinkKey(string a, string b) =>
+        string.CompareOrdinal(a, b) <= 0 ? $"{a}|{b}" : $"{b}|{a}";
+
+    private HashSet<string> RouteLinkKeys()
+    {
+        var keys = new HashSet<string>();
+        var path = State.Route?.Path;
+        if (path is null) return keys;
+        for (int i = 0; i < path.Count - 1; i++)
+            keys.Add(LinkKey(path[i], path[i + 1]));
+        return keys;
+    }
+
+    // 0 = plain link, 1 = MST link, 2 = on the selected route. Drawn in that order so the
+    // important links end up on top.
+    private static int LinkRank(MeshLinkItem link, HashSet<string> routeKeys) =>
+        routeKeys.Contains(LinkKey(link.From, link.To)) ? 2 : link.OnMst ? 1 : 0;
+
+    private static string LinkClass(MeshLinkItem link, HashSet<string> routeKeys) =>
+        LinkRank(link, routeKeys) switch
+        {
+            2 => "topo-link topo-link-route",
+            1 => "topo-link topo-link-mst",
+            _ => "topo-link"
+        };
+
+    private string NodeClass(MeshNodeItem n)
+    {
+        string css = "topo-node " + n.State switch
+        {
+            "Gateway" => "topo-node-gateway",
+            "Down" => "topo-node-down",
+            "Unreachable" => "topo-node-unreachable",
+            _ => "topo-node-up"
+        };
+        if (n.HasActiveError) css += " topo-node-error";
+        if (n.Id == State.SelectedMac) css += " topo-node-selected";
+        return css;
+    }
+
+    private static string NodeTitle(MeshNodeItem n)
+    {
+        string text = $"{n.Id}: {n.State}, subnet {n.Subnet}";
+        if (n.MstHops is not null) text += $", {n.MstHops} hops";
+        if (n.NextHop is not null) text += $", next hop {n.NextHop}";
+        if (n.HasActiveError) text += ", active error";
+        return text;
+    }
+
+    // The gateway is not a sensor, so clicking it does nothing.
+    private Task OnNodeClick(string id) =>
+        id == TopologyState.GatewayId ? Task.CompletedTask : State.SelectNodeAsync(id);
+
+    private Task TrackRoute() => State.SelectNodeAsync(State.RouteInput);
+
+    private async Task OnRouteKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await TrackRoute();
+    }
+
+    private async Task OnSubnetChanged(ChangeEventArgs e)
+    {
+        State.SubnetFilter = e.Value?.ToString() ?? "";
+        await State.RefreshAsync();
+    }
+
+    private async Task OnNewestFirstChanged(ChangeEventArgs e)
+    {
+        State.NewestFirst = e.Value is true;
+        await State.LoadHistoryAsync();
+    }
+
+    private string PresetClass(string preset) =>
+        State.HistoryPreset == preset ? "btn btn-primary" : "btn btn-outline-secondary";
+
+    private static string SeverityClass(string severity) => severity switch
+    {
+        "Critical" => "severity-critical",
+        "Warning" => "severity-warning",
+        _ => "severity-info"
+    };
+
+    private static string FormatReading(string category, double value) => category switch
+    {
+        "Environmental" => $"{value:0.0} %",
+        "PowerConsumption" => $"{value:0} W",
+        _ => value >= 0.5 ? "On" : "Off"
+    };
+
+    private static string FormatSummary(string category, double? value) =>
+        value is null ? "n/a" : category switch
+        {
+            "Environmental" => $"{value.Value:0.0} %",
+            "PowerConsumption" => $"{value.Value:0} W",
+            _ => value.Value.ToString("0.##", CultureInfo.InvariantCulture)
+        };
+
+    public void Dispose()
+    {
+        // Unsubscribe and stop the timer, but the data stays in TopologyState.
+        State.Changed -= OnStateChanged;
+        State.StopPolling();
+    }
+}

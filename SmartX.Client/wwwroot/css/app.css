@@ -473,3 +473,199 @@ body {
         flex: 1 1 100%;
     }
 }
+
+/* Network Topology page */
+.topo-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    font-size: 0.85rem;
+    color: #6b7680;
+    margin-bottom: 0.75rem;
+}
+
+    .topo-legend span {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+    }
+
+.topo-swatch {
+    display: inline-block;
+    width: 0.85rem;
+    height: 0.85rem;
+    border-radius: 50%;
+    border: 2px solid transparent;
+}
+
+.topo-swatch-gateway {
+    background: var(--smartx-primary);
+}
+
+.topo-swatch-up {
+    background: var(--smartx-accent);
+}
+
+.topo-swatch-down {
+    background: #9aa5ad;
+}
+
+.topo-swatch-unreachable {
+    background: var(--smartx-warning);
+}
+
+.topo-swatch-error {
+    background: #ffffff;
+    border-color: var(--smartx-critical);
+}
+
+.topo-swatch-line {
+    width: 1.4rem;
+    height: 3px;
+    border: 0;
+    border-radius: 0;
+}
+
+.topo-swatch-mst {
+    background: var(--smartx-accent);
+}
+
+.topo-swatch-route {
+    background: #1b6ec2;
+}
+
+.topo-plan {
+    position: relative;
+    width: 100%;
+    border: 1px solid var(--smartx-border);
+    border-radius: 6px;
+    background: #fafbfb;
+}
+
+.topo-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
+.topo-link {
+    stroke: #c4cbd1;
+    stroke-width: 0.4;
+}
+
+.topo-link-mst {
+    stroke: var(--smartx-accent);
+    stroke-width: 1.1;
+}
+
+.topo-link-route {
+    stroke: #1b6ec2;
+    stroke-width: 1.8;
+}
+
+.topo-node {
+    stroke: #ffffff;
+    stroke-width: 0.8;
+    cursor: pointer;
+}
+
+    .topo-node:hover {
+        opacity: 0.85;
+    }
+
+.topo-node-gateway {
+    fill: var(--smartx-primary);
+}
+
+.topo-node-up {
+    fill: var(--smartx-accent);
+}
+
+.topo-node-down {
+    fill: #9aa5ad;
+}
+
+.topo-node-unreachable {
+    fill: var(--smartx-warning);
+}
+
+.topo-node-error {
+    stroke: var(--smartx-critical);
+    stroke-width: 1.6;
+}
+
+.topo-node-selected {
+    stroke: #1b6ec2;
+    stroke-width: 1.8;
+}
+
+/* Labels are HTML over the SVG. Clicks pass through to the circles underneath. */
+.topo-label {
+    position: absolute;
+    transform: translateX(-50%);
+    font-size: 0.7rem;
+    line-height: 1;
+    color: var(--smartx-primary);
+    pointer-events: none;
+}
+
+.topo-path {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0.5rem 0;
+}
+
+.topo-hop {
+    padding: 0.2rem 0.6rem;
+    border: 1px solid var(--smartx-border);
+    border-radius: 4px;
+    background: #ffffff;
+    font-weight: 600;
+    font-size: 0.9rem;
+}
+
+.topo-arrow {
+    color: #6b7680;
+}
+
+.topo-error {
+    color: var(--smartx-critical);
+}
+
+.topo-columns {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 1.5rem;
+}
+
+.topo-presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+}
+
+.topo-custom {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    align-items: flex-end;
+    margin-bottom: 1rem;
+}
+
+.topo-pager {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    margin-top: 0.75rem;
+}
+
+@media (max-width: 640px) {
+    .topo-label {
+        font-size: 0.6rem;
+    }
+}
