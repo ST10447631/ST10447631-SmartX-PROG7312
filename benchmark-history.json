@@ -1,0 +1,44 @@
+﻿{
+    "measuredAtUtc":  "2026-11-12T18:48:04.9289954Z",
+    "runtime":  ".NET 10.0.11",
+    "operatingSystem":  "Microsoft Windows 10.0.19045",
+    "architecture":  "X64",
+    "processorCount":  12,
+    "buildConfiguration":  "Release",
+    "seed":  42,
+    "repetitions":  11,
+    "operationsPerSample":  20,
+    "methodology":  "Fixed seed; sorted AVL insertion; shuffled list; inclusive 121-entry range. Both queries allocate and return ordered results; list sorting is timed. Five warm-up queries per method per size; alternating measurement order. Median of batch means in microseconds per query. Setup and validation excluded. Allocation and natural GC costs included; not an HTTP or HistoryStore benchmark.",
+    "results":  [
+                    {
+                        "entries":  1000,
+                        "matches":  121,
+                        "treeHeight":  10,
+                        "rotations":  990,
+                        "avlNodesVisited":  131,
+                        "listEntriesScanned":  1000,
+                        "avlMedianMicroseconds":  13.205000000000002,
+                        "listMedianMicroseconds":  83.095
+                    },
+                    {
+                        "entries":  10000,
+                        "matches":  121,
+                        "treeHeight":  14,
+                        "rotations":  9986,
+                        "avlNodesVisited":  136,
+                        "listEntriesScanned":  10000,
+                        "avlMedianMicroseconds":  14.41,
+                        "listMedianMicroseconds":  138.93
+                    },
+                    {
+                        "entries":  100000,
+                        "matches":  121,
+                        "treeHeight":  17,
+                        "rotations":  99983,
+                        "avlNodesVisited":  136,
+                        "listEntriesScanned":  100000,
+                        "avlMedianMicroseconds":  11.65,
+                        "listMedianMicroseconds":  758.8399999999999
+                    }
+                ]
+}
