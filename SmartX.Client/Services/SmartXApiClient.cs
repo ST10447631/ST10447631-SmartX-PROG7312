@@ -1,5 +1,6 @@
 ﻿using SmartX.Client.Models;
 using System.Net.Http.Json;
+using System.Globalization;
 
 namespace SmartX.Client.Services
 {
@@ -76,5 +77,68 @@ namespace SmartX.Client.Services
 
         public async Task<Structures?> GetStructuresAsync() =>
             await http.GetFromJsonAsync<Structures>("api/diagnostics/structures");
+
+
+        // ---- Part 3: topology ----
+        public async Task<TopologyResponse?> GetTopologyAsync() =>
+            await http.GetFromJsonAsync<TopologyResponse>("api/topology");
+
+        public async Task<RerouteResponse?> GetReroutesAsync() =>
+            await http.GetFromJsonAsync<RerouteResponse>("api/topology/reroutes");
+
+        // Subnet is optional: null or empty returns every subnet.
+        public async Task<ConnectedResponse?> GetConnectedAsync(string? subnet)
+        {
+            string url = string.IsNullOrWhiteSpace(subnet)
+                ? "api/topology/connected"
+                : $"api/topology/connected?subnet={Uri.EscapeDataString(subnet)}";
+            return await http.GetFromJsonAsync<ConnectedResponse>(url);
+        }
+
+        // An unknown MAC is a 404 with a { message } body, so return the message instead of throwing.
+        public async Task<(RouteResponse? Route, string? Error)> GetRouteAsync(string deviceMac)
+        {
+            var response = await http.GetAsync($"api/topology/route/{Uri.EscapeDataString(deviceMac)}");
+            if (response.IsSuccessStatusCode)
+                return (await response.Content.ReadFromJsonAsync<RouteResponse>(), null);
+
+            var error = await response.Content.ReadFromJsonAsync<ApiError>();
+            return (null, error?.Message ?? "Route lookup failed.");
+        }
+
+        // Demo control: silence stops the keep-alive heartbeat for a node, unsilence restores it.
+        public async Task<bool> SetSilencedAsync(string deviceMac, bool silenced)
+        {
+            string action = silenced ? "silence" : "unsilence";
+            var response = await http.PostAsync($"api/demo/{action}/{Uri.EscapeDataString(deviceMac)}", null);
+            return response.IsSuccessStatusCode;
+        }
+
+        public async Task<SilencedResponse?> GetSilencedAsync() =>
+            await http.GetFromJsonAsync<SilencedResponse>("api/demo/silenced");
+
+        // ---- Part 3: history ----
+        // from/to are sent as UTC with a trailing Z. A 400 (from > to) or 404 (unknown MAC)
+        // carries a { message } body, which is returned as the error.
+        public async Task<(HistoryQueryResult? Result, string? Error)> GetHistoryAsync(
+            string deviceMac, DateTime fromUtc, DateTime toUtc, int limit, bool newestFirst)
+        {
+            const string format = "yyyy-MM-dd'T'HH:mm:ss.fff'Z'";
+            string from = fromUtc.ToUniversalTime().ToString(format, CultureInfo.InvariantCulture);
+            string to = toUtc.ToUniversalTime().ToString(format, CultureInfo.InvariantCulture);
+            string url = $"api/history/{Uri.EscapeDataString(deviceMac)}" +
+                         $"?from={Uri.EscapeDataString(from)}&to={Uri.EscapeDataString(to)}" +
+                         $"&limit={limit}&newestFirst={(newestFirst ? "true" : "false")}";
+
+            var response = await http.GetAsync(url);
+            if (response.IsSuccessStatusCode)
+                return (await response.Content.ReadFromJsonAsync<HistoryQueryResult>(), null);
+
+            var error = await response.Content.ReadFromJsonAsync<ApiError>();
+            return (null, error?.Message ?? "History query failed.");
+        }
+
+        public async Task<HistoryStoreStats?> GetHistoryStatsAsync() =>
+            await http.GetFromJsonAsync<HistoryStoreStats>("api/history/stats");
     }
 }
