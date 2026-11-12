@@ -5,6 +5,8 @@ using SmartX.Infrastructure.Persistence;
 using SmartX.Infrastructure.Seeding;
 using SmartX.Infrastructure.Storage;
 using SmartX.Api.Workers;
+using Microsoft.Extensions.Options;
+using SmartX.Domain.Mesh;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -34,6 +36,16 @@ builder.Services.AddScoped<ITelemetryService, TelemetryService>();
 builder.Services.AddSingleton<ILiveDeviceRegistry, LiveDeviceRegistry>();
 // Singleton: the per-device AVL trees are the long-term history and must persist.
 builder.Services.AddSingleton<IHistoryStore, HistoryStore>();
+
+// Mesh topology: the graph is built once from the hand-placed site plan and never changes.
+builder.Services.Configure<MeshOptions>(builder.Configuration.GetSection(MeshOptions.SectionName));
+builder.Services.AddSingleton(sp => MeshTopologySeeder.Build(sp.GetRequiredService<IOptions<MeshOptions>>().Value));
+
+// Stateless routing over the graph and the registry's down/error sets.
+builder.Services.AddSingleton<IMeshRoutingService, MeshRoutingService>();
+
+// Singleton: which devices the demo keep-alive skips must be shared by the worker and the API.
+builder.Services.AddSingleton<ISilencedDevices, SilencedDevices>();
 builder.Services.AddHostedService<PipelineWorker>();
 
 builder.Services.AddSingleton<IReadingAnalysisService, ReadingAnalysisService>();
