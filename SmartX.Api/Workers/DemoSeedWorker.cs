@@ -13,6 +13,7 @@ public class DemoSeedWorker(
     IServiceScopeFactory scopeFactory,
     ICommandService commands,
     ILiveDeviceRegistry registry,
+    ISilencedDevices silenced,
     IConfiguration config,
     ILogger<DemoSeedWorker> logger) : BackgroundService
 {
@@ -21,8 +22,8 @@ public class DemoSeedWorker(
     private const int ReadingsPerBatch = 2;
     private const int BaselineReadingsPerDevice = Rounds * ReadingsPerBatch;
 
-    // The one device that deliberately stops reporting, so the Disconnected state can be demoed.
-    private const string SilentDevice = "ESP32-014";
+    // Which devices stay silent now lives in ISilencedDevices (it starts as ESP32-014), so the
+    // Topology demo can silence or restore a relay while the API is running.
     private static readonly TimeSpan KeepAliveInterval = TimeSpan.FromSeconds(5);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -129,7 +130,7 @@ public class DemoSeedWorker(
             for (int i = 1; i <= DeviceCount; i++)
             {
                 string mac = Mac(i);
-                if (mac != SilentDevice)
+                if (!silenced.IsSilenced(mac))
                     registry.Heartbeat(mac);
             }
         }
