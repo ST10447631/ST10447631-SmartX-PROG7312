@@ -44,5 +44,36 @@
         PredictionStats Prediction, List<string> ActiveErrors, List<string> DisconnectedNodes);
 
     public record ApiError(string Message);
+
+    // ---- Part 3: topology (states are strings on the wire, not numeric enums) ----
+    public record MeshNodeItem(string Id, string Subnet, double X, double Y, string State,
+        bool HasActiveError, int? MstHops, string? NextHop);
+    public record MeshLinkItem(string From, string To, double DistanceMetres, double Cost, bool OnMst);
+    public record TopologySummary(int UpCount, int DownCount, int UnreachableCount, int LinkCount,
+        double CurrentMstCost, double HealthyMstCost, double RadioRangeMetres, double PathLossExponent);
+    public record TopologyResponse(List<MeshNodeItem> Nodes, List<MeshLinkItem> Links, TopologySummary Summary);
+
+    public record RouteResponse(string DeviceMac, string Subnet, string State, List<string> Path,
+        int HopCount, double TotalCost, string? Message);
+
+    public record RerouteItem(string DeviceMac, string Status, List<string> OldPath, List<string> NewPath,
+        double OldCost, double? NewCost);
+    public record DownNodeItem(string DeviceMac, List<string> HopCandidates);
+    public record RerouteResponse(double HealthyCost, double CurrentCost, List<RerouteItem> Reroutes,
+        List<DownNodeItem> DownNodes);
+
+    public record ConnectedNodeItem(string DeviceMac, string Subnet, int Hops);
+    public record ConnectedResponse(string? Subnet, List<ConnectedNodeItem> Connected,
+        List<string> Down, List<string> Unreachable);
+
+    public record SilencedResponse(List<string> Silenced);
+
+    // ---- Part 3: history (severity and category are strings on the wire) ----
+    public record HistoryPoint(DateTime Timestamp, double Value, string Severity);
+    public record HistorySummary(int Count, double? Min, double? Max, double? Average);
+    public record HistoryQueryStats(int NodesVisited, int EntriesInTree, int TreeHeight, double ElapsedMicroseconds);
+    public record HistoryQueryResult(string DeviceMac, string Category, List<HistoryPoint> Items,
+        long TotalInRange, bool Truncated, HistorySummary Summary, HistoryQueryStats QueryStats);
+    public record HistoryStoreStats(int DeviceCount, long TotalEntries, int MaxTreeHeight, long TotalRotations);
 }
 //---------------------------------------------------------------------------EOF---------------------------------------------------------------------------//
