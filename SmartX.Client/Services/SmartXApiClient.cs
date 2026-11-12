@@ -117,7 +117,7 @@ namespace SmartX.Client.Services
         public async Task<SilencedResponse?> GetSilencedAsync() =>
             await http.GetFromJsonAsync<SilencedResponse>("api/demo/silenced");
 
-        // ---- Part 3: history ----
+        
         // from/to are sent as UTC with a trailing Z. A 400 (from > to) or 404 (unknown MAC)
         // carries a { message } body, which is returned as the error.
         public async Task<(HistoryQueryResult? Result, string? Error)> GetHistoryAsync(
