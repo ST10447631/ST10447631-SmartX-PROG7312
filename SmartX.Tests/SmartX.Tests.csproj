@@ -21,6 +21,7 @@
   <ItemGroup>
     <ProjectReference Include="..\SmartX.Domain\SmartX.Domain.csproj" />
     <ProjectReference Include="..\SmartX.Application\SmartX.Application.csproj" />
+    <ProjectReference Include="..\SmartX.Infrastructure\SmartX.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>
