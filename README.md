@@ -529,7 +529,7 @@ Part 1/2 enum fields use numeric JSON values. New topology states and historical
 - Blazor API requests and polling update the display asynchronously. Stale route/history responses are discarded when a newer selection has superseded them.
 
 
-##AI Declaration Part 3
+## AI Declaration Part 3
 
 AI Model Used - ChatGPT 6.1 Sol
 Used in - Taking the ReadME draft I had and properly formatting it for a proper github readme, it was told to try and not change wording, in some instances it still did, it was also given info dumps from visual studio and other copy and pastes to maximise its info context. The readME draft it was given also containted a carryover document including all part 1 and 2 info such as old readME and info on chosen items.
