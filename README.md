@@ -13,6 +13,7 @@ The completed application contains all three pillars:
 ## Demonstration
 
 - [Part 2 demonstration](https://youtu.be/9XM56DAK5wQ)
+- [Part 3 demonstration](https://youtu.be/25Mczomy9QU)
 
 ## Architecture
 
