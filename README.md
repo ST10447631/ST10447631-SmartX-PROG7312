@@ -536,6 +536,8 @@ Used in - Taking the ReadME draft I had and properly formatting it for a proper 
 Link to chat - https://chatgpt.com/share/6af75ec8-8a44-83ea-9ffb-a6dd2b0a8f21
 
 
+## Part 3 References 
+
 
 ## References retained from earlier parts
 
@@ -550,3 +552,17 @@ Link to chat - https://chatgpt.com/share/6af75ec8-8a44-83ea-9ffb-a6dd2b0a8f21
 [5] E. C. Campos, I. Steinmacher, G. Pinto and M. A. Gerosa, “Software solutions for newcomers' onboarding in software projects: A systematic literature review,” Journal of Systems and Software, vol. 207, p. 111867, 2024.
 
 [6] K. Ahmed, “Similarity analysis of industrial alarm flood data,” Department of Electrical and Computer Engineering, University of Alberta, Edmonton, AB, Canada, 2011.
+
+## References added for the final PoE
+
+[7] The Npgsql Development Team, “Npgsql Entity Framework Core Provider,” [Online]. Available: https://www.npgsql.org/efcore/index.html?tabs=onconfiguring. [Accessed 13 November 2026].
+
+[8] R. Light, “mosquitto.conf man page,” [Online]. Available: https://mosquitto.org/man/mosquitto-conf-5.html. [Accessed 13 November 2026].
+
+[9] MQTTnet contributors, “MQTTnet,” [Online]. Available: https://github.com/dotnet/MQTTnet. [Accessed 13 November 2026].
+
+[10] Microsoft, “Overview of ASP.NET Core SignalR,” 22 July 2026. [Online]. Available: https://learn.microsoft.com/en-us/aspnet/core/signalr/introduction?view=aspnetcore-10.0. [Accessed 13 November 2026].
+
+[11] Microsoft, “Quickstart: Create a test validation GitHub workflow,” 7 October 2022. [Online]. Available: https://learn.microsoft.com/en-us/dotnet/devops/dotnet-test-github-action. [Accessed 13 November 2026].
+
+[12] Microsoft, “.NET observability with OpenTelemetry,” 22 September 2026. [Online]. Available: https://learn.microsoft.com/en-us/dotnet/core/diagnostics/observability-with-otel. [Accessed 13 November 2026].
